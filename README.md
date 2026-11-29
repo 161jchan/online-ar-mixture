@@ -1,6 +1,6 @@
 # Online mixture of autoregressive experts
 
-ECE 685D Project 1: Online Mixture of Autoregressive Experts — Learning to Gate Levinson–Durbin Predictors. Jenny implements data, AR experts and FPE; Tasnuba implements Algorithm 1, Hedge and the online residual MLP gate; Kurt handles RLS, comparisons and ablations. The directions PDF is authoritative. The report uses the supplied ICLR 2024 LaTeX template and its nine-page main-text limit.
+ECE 685D Project 1: Online Mixture of Autoregressive Experts — Learning to Gate Levinson–Durbin Predictors. Jenny implements data, AR experts and FPE; Tasnuba implements Algorithm 1, Hedge, learned gates and gate ablations; Kurt handles RLS, shared evaluation, real-data integration, L/lambda/K sweeps and non-AR experiments. The directions PDF is authoritative. The report uses the supplied ICLR 2024 LaTeX template and its nine-page main-text limit.
 
 ## Gate implementation — handoff for Kurt
 
@@ -27,17 +27,35 @@ gates/
 ├── residual_mlp.py
 ├── online_gate.py
 ├── warmup.py
+├── ablation_features.py
+├── ablation_gate.py
+├── learnable_backbone.py
+├── plain_mlp.py
+├── sparse_gate.py
 └── evaluation.py
 experiments/
 ├── backbone_example.py
-└── residual_gate_example.py
+├── residual_gate_example.py
+├── gate_ablations.py
+├── tune_gates.py
+└── evaluate_tuned_gates.py
 tests/
 ├── test_backbone.py
 ├── test_gate.py
-└── test_warmup.py
+├── test_warmup.py
+└── test_ablations.py
 results/
 └── gates/
-    └── synthetic_results.csv
+    ├── synthetic_results.csv
+    ├── ablation_results.csv
+    ├── ablation_summary.csv
+    ├── ablation_by_setting.csv
+    ├── tuning_real.csv
+    ├── tuning_synthetic.csv
+    ├── selected_real_hyperparameters.json
+    ├── selected_synthetic_hyperparameters.json
+    ├── tuned_synthetic_results.csv
+    └── tuned_synthetic_summary.csv
 ```
 
 | File | Purpose |
@@ -54,6 +72,16 @@ results/
 | `tests/test_gate.py` | 17 feature, architecture and online-training tests. |
 | `tests/test_warmup.py` | 12 causal warm-up tests. |
 | `results/gates/synthetic_results.csv` | Preliminary results from 21 synthetic runs; not final tuned results. |
+
+| `gates/ablation_features.py` | Five configurable feature sets. |
+| `gates/ablation_gate.py` | Online wrapper for residual, plain and sparse gates. |
+| `gates/learnable_backbone.py` | Online differentiable eta/alpha with one-step truncated gradients. |
+| `gates/plain_mlp.py` | MLP gate without backbone inputs or residual logits. |
+| `gates/sparse_gate.py` | Top-k masked softmax residual gate. |
+| `experiments/gate_ablations.py` | Shared-cache synthetic ablation runner. |
+| `experiments/tune_gates.py` | Sequential backbone and residual optimizer tuning. |
+| `experiments/evaluate_tuned_gates.py` | Locked-parameter evaluation and prediction export. |
+| `tests/test_ablations.py` | 11 additional gate tests. |
 
 ### Architecture and online update
 
@@ -99,7 +127,7 @@ with np.load(f"data/generated/{dataset}/observations.npz") as data:
 
 result = evaluate_saved_forecasts(
     forecast_path=f"outputs/experts_fpe/synthetic/{dataset}/forecasts.npz",
-    warmup_values=values[:config.warmup_length],
+    warmup_values=values[:5 * config.max_order],
     config=config,
     K=5, eta=.1, alpha=.01, hidden_dim=64,
     lr=.001, weight_decay=.1, seed=685,
@@ -151,69 +179,103 @@ Use original target indices for regime/segment boundaries. Compare methods on id
 | Sunspots | 1 | .995 | 666 | 2667 |
 | ETTh1 | 7 | .98 | 3484 | 13936 |
 
-Reuse `load_real(name)` from `experiments.experts_fpe` and the configuration in the corresponding `summary.json`. Saved forecasts are under `outputs/experts_fpe/real/<name>/forecasts.npz`.
+Reuse `load_real(name)` from `data.real` and the configuration in the corresponding `summary.json`. Saved forecasts are under `outputs/experts_fpe/real/<name>/forecasts.npz`.
 
-For tuning, physically restrict cached time-indexed arrays to `target_indices < split_index`, retaining normalization arrays unchanged. **Do not use `evaluation_start` alone for tuning:** it restricts scoring, not processing or training. After selecting and recording hyperparameters using only the first 20%, use the following for the final prequential evaluation:
+For tuning, `experiments.tune_gates` restricts processing to target indices strictly before the split. `evaluation_start` alone restricts scoring, not training. During final evaluation the gate is replayed from warm-up through the tuning prefix and continues causal updates on held-out targets with locked hyperparameters. Incomplete targets are excluded from scoring and gate updates; the expert bank uses its existing forward-filled inputs.
 
-```python
-# Run only after gate hyperparameters are frozen.
-import json
-from pathlib import Path
-from experiments.experts_fpe import load_real
+### Gate ablations and tuning
 
-name = "etth1"  # or "sunspots"
-directory = Path(f"outputs/experts_fpe/real/{name}")
-summary = json.loads((directory / "summary.json").read_text())
-config = ExpertConfig(**summary["configuration"])
-values, timestamps, observed, metadata = load_real(name)
+| Experiment | Configuration |
+| --- | --- |
+| Learning ladder | Hedge, fixed-share, learnable eta/alpha, residual MLP, plain MLP |
+| Feature modes | `last_error`, `window`, `window_ewma`, `recent_x`, `logdet_sigma` |
+| Learning rate | 0.0001, 0.0003, 0.001 |
+| Weight decay | 0, 0.01, 0.1, 0.3 |
+| Sparse gate | Top-3 (or fewer if L < 3) |
+| Backbone eta grid | 0.01, 0.05, 0.1, 0.3, 1.0 |
+| Backbone alpha grid | 0, 0.001, 0.005, 0.01, 0.05 |
+| Replay | Not used |
 
-# frozen_gate_kwargs: dictionary of selected gate hyperparameters
-result = evaluate_saved_forecasts(
-    forecast_path=directory / "forecasts.npz",
-    warmup_values=values[:config.warmup_length],
-    config=config,
-    evaluation_start=summary["split_index"],
-    **frozen_gate_kwargs,
-)
-assert result["scored_observations"] == summary["heldout_scored_observations"]
+Residual feature comparisons retain centered backbone logits. Recent observations and stabilized centered log determinants are separate additions to the window+EWMA features, using only pre-target information. The plain MLP excludes backbone features and logits. The learnable backbone uses positive eta (softplus), alpha in (0,1) (sigmoid), Adam at 0.001 and gradient clipping at 1; it differentiates through one transition, not the full history. Sparse gating masks all but the top-k logits before softmax. Only k=3 was evaluated in the main sparse comparison.
+
+Run from the repository root after generating Jenny's cached expert forecasts (see Reproduce below):
+
+```bash
+python -m unittest discover -s tests -v
+python -m experiments.gate_ablations --max-steps 200
+python -m experiments.gate_ablations --all
+python -m experiments.tune_gates --mode real
+python -m experiments.tune_gates --mode synthetic
+python -m experiments.evaluate_tuned_gates --mode synthetic --max-steps 200
+python -m experiments.evaluate_tuned_gates --mode synthetic
 ```
 
-The gate continues causal online updates during held-out evaluation; hyperparameters must remain fixed. Incomplete targets are excluded from scoring. By default, gate updates are skipped on imputed targets (`update_on_imputed=False`); agree on this policy before final evaluation. Jenny's expert bank still uses its existing forward-filled inputs.
+Tuning first selects Hedge and positive-share fixed-share separately from 25 combinations, then selects the residual optimizer from 12 combinations using the best positive-share backbone. Synthetic selection uses seed 685 separately for each setting; all three seeds were previously examined, so these are development comparisons, not independent tests. Real tuning uses only the first 20% of each stream. Selected settings are saved in the JSON files listed above. Do not retune after inspecting held-out results.
 
-### Ablation guide
-
-| Experiment | How to configure / status |
-| --- | --- |
-| Hedge | Returned as `hedge` automatically. |
-| Algorithm 1 | Returned as `backbone` automatically. |
-| Residual MLP | Returned as `residual` automatically. |
-| Frozen residual | Returned as `frozen` automatically. |
-| K, eta, alpha, lr, weight decay, hidden width | Change arguments to `evaluate_saved_forecasts`. |
-| L=4/8/12 or different forgetting factors | Pass matching `ExpertConfig` and regenerate matching cached expert forecasts where absent; use common scored indices for comparisons. |
-| Feature subsets, recent observations, log-det covariance | Additional implementation required in feature preparation and gate integration. |
-| Plain MLP without backbone | Additional implementation required. |
-| Learnable eta/alpha | Additional implementation required. |
-| Top-k sparse gating | Additional implementation required. |
-| RLS / non-AR expert | Separate baseline or expert integration required. |
-
-### Verification and preliminary results
-
-- 41 gate unit tests passed (12 backbone, 17 gate, 12 warm-up); separate missing-target checks also passed.
-- All 21 synthetic integration runs completed. Residual MLP improved over Algorithm 1 in 20/21 runs with preliminary settings.
-- Saved scalar and multichannel stationary forecasts reproduced the live-stream results.
-- Real-data normalization, target and mask alignment passed for Sunspots and ETTh1.
-- Real gate training was verified on the first 20% only.
-
-| Method | Stationary n=1, seed 685 | Stationary n=3, seed 685 | Sunspots first 20% | ETTh1 first 20% |
+| Real dataset | Fixed-share eta | alpha | Residual lr | weight decay |
 | --- | ---: | ---: | ---: | ---: |
-| Best fixed AR | .866374 | 1.260556 | .436626 | 5.175487 |
-| FPE | .882741 | 1.280336 | .444074 | 5.562682 |
-| Hedge | .867382 | 1.260935 | .440760 | 5.182211 |
-| Algorithm 1 | .872081 | 1.269538 | .441530 | 5.069998 |
-| Residual MLP | .869059 | 1.258478 | .441693 | 4.950408 |
-| Frozen residual | .872081 | 1.269538 | .441530 | 5.069998 |
+| ETTh1 | .05 | .05 | .001 | .3 |
+| Sunspots | .3 | .001 | .001 | 0 |
 
-All values are standardized mean squared Euclidean losses. These are preliminary checks, not final tuned comparisons or evidence of statistical significance. The final real-data held-out gate evaluation, additional ablations, and combined repository regression test after the latest changes remain pending.
+### Locked evaluation handoff
+
+Kurt should coordinate the final real-data evaluation with the shared runner. Only after agreement on the frozen protocol, run the following if this runner is the chosen evaluation path (do not run a duplicate held-out pass):
+
+```bash
+python -m experiments.evaluate_tuned_gates --mode real --confirm-heldout
+```
+
+The runner exports `outputs/tuned_gates/<mode>/<dataset>/predictions.npz` and `results/gates/tuned_<mode>_results.csv`. The NPZ includes target indices, masks, targets, normalization, and `<model>_predictions_standardized`, `<model>_predictions_raw`, `<model>_weights`, `<model>_losses_standardized`, `<model>_losses_raw` for `uniform`, `hedge`, `fixed_share`, `residual`. Predictions have shape (T,n), weights (T,L), losses (T,). Use the scoring mask for every metric. The older `evaluate_saved_forecasts` interface above remains available for frozen-residual/FPE checks. RLS, oracles and non-AR integration remain separate team tasks.
+
+### Gate results and verification
+
+95 repository unit tests passed (including 11 new ablation tests). Completed 357 synthetic ablation runs, 74 real-prefix tuning runs, 259 synthetic tuning runs and 84 locked synthetic evaluation runs. Default-setting ablations are not tuned comparisons.
+
+| Gate ablation (default settings) | Mean improvement vs fixed-share (%) | Wins / 21 |
+| --- | ---: | ---: |
+| Residual, last error | .642 | 21 |
+| Residual, window | .618 | 20 |
+| Residual, window + EWMA | .628 | 20 |
+| Residual, recent X | .648 | 20 |
+| Residual, log-det covariance | .636 | 20 |
+| Sparse top-3 | .630 | 20 |
+| Plain MLP | .366 | 14 |
+| Learnable backbone | .191 | 19 |
+| Hedge | -.093 | 9 |
+
+Locked synthetic results (standardized squared vector loss, mean +/- sample SD across three seeds):
+
+| Setting | Uniform | Hedge | Fixed-share | Residual |
+| --- | --- | --- | --- | --- |
+| Drifting n=1 | .361090 +/- .103005 | .359123 +/- .099408 | .354150 +/- .095861 | .354048 +/- .095805 |
+| Stationary n=1 | .652245 +/- .205523 | .642558 +/- .206490 | .643486 +/- .207043 | .642763 +/- .206553 |
+| Stationary n=3 | 1.047763 +/- .361290 | 1.024168 +/- .364427 | 1.022886 +/- .363619 | 1.020876 +/- .365113 |
+| Switching n=1 T=2000 | .546443 +/- .364083 | .539574 +/- .364409 | .535702 +/- .360269 | .535542 +/- .360201 |
+| Switching n=1 T=500 | .673894 +/- .439629 | .665481 +/- .434640 | .653970 +/- .431701 | .653924 +/- .431473 |
+| Switching n=3 T=2000 | 1.262916 +/- .459547 | 1.238143 +/- .446477 | 1.228891 +/- .441573 | 1.227710 +/- .442572 |
+| Switching n=3 T=500 | 1.461553 +/- .572714 | 1.441344 +/- .558475 | 1.432979 +/- .551809 | 1.431542 +/- .552964 |
+
+Residual wins against tuned fixed-share in 19/21 streams and has the lowest mean among these four gates in 6/7 settings. Gains are small; significance is not established. Hedge has the lowest mean in stationary n=1. ETTh1 expert stale/fallback diagnostics must be considered in interpreting results. Real held-out gate results, shared evaluation integration and final figures remain pending.
+
+Regenerate the locked synthetic summary table without refitting:
+
+```bash
+python - <<'PYCODE'
+import csv
+from collections import defaultdict
+import numpy as np
+with open("results/gates/tuned_synthetic_results.csv") as f:
+    rows = list(csv.DictReader(f))
+groups = defaultdict(list)
+for r in rows:
+    groups[(r["dataset"].rsplit("/", 1)[0], r["model"])].append(float(r["mse_standardized"]))
+with open("results/gates/tuned_synthetic_summary.csv", "w", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["setting", "model", "mean_mse", "std_mse", "num_seeds"])
+    for (setting, model), v in sorted(groups.items()):
+        w.writerow([setting, model, np.mean(v), np.std(v, ddof=1), len(v)])
+PYCODE
+```
 
 ## Reproduce
 
