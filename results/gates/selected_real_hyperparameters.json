@@ -1,0 +1,116 @@
+{
+  "etth1": {
+    "split_index": 3484,
+    "expert_configuration": {
+      "max_order": 8,
+      "forgetting_factor": 0.98,
+      "epsilon": 1e-06,
+      "variance_floor": 1e-12,
+      "reflection_margin": 1e-10,
+      "normalization_floor": 1e-12
+    },
+    "selected": {
+      "hedge": {
+        "dataset": "etth1",
+        "seed": 685,
+        "model": "backbone",
+        "eta": 1.0,
+        "alpha": 0.0,
+        "lr": null,
+        "weight_decay": null,
+        "mse": 5.178667887666773,
+        "scored_steps": 3444
+      },
+      "fixed_share": {
+        "dataset": "etth1",
+        "seed": 685,
+        "model": "backbone",
+        "eta": 0.05,
+        "alpha": 0.05,
+        "lr": null,
+        "weight_decay": null,
+        "mse": 4.963000728581125,
+        "scored_steps": 3444
+      },
+      "best_mathematical_gate": {
+        "dataset": "etth1",
+        "seed": 685,
+        "model": "backbone",
+        "eta": 0.05,
+        "alpha": 0.05,
+        "lr": null,
+        "weight_decay": null,
+        "mse": 4.963000728581125,
+        "scored_steps": 3444
+      },
+      "residual": {
+        "dataset": "etth1",
+        "seed": 685,
+        "model": "residual",
+        "eta": 0.05,
+        "alpha": 0.05,
+        "lr": 0.001,
+        "weight_decay": 0.3,
+        "mse": 4.854611348009784,
+        "scored_steps": 3444
+      }
+    }
+  },
+  "sunspots": {
+    "split_index": 666,
+    "expert_configuration": {
+      "max_order": 8,
+      "forgetting_factor": 0.995,
+      "epsilon": 1e-06,
+      "variance_floor": 1e-12,
+      "reflection_margin": 1e-10,
+      "normalization_floor": 1e-12
+    },
+    "selected": {
+      "hedge": {
+        "dataset": "sunspots",
+        "seed": 685,
+        "model": "backbone",
+        "eta": 1.0,
+        "alpha": 0.0,
+        "lr": null,
+        "weight_decay": null,
+        "mse": 0.44004136548283407,
+        "scored_steps": 626
+      },
+      "fixed_share": {
+        "dataset": "sunspots",
+        "seed": 685,
+        "model": "backbone",
+        "eta": 0.3,
+        "alpha": 0.001,
+        "lr": null,
+        "weight_decay": null,
+        "mse": 0.44067677213971024,
+        "scored_steps": 626
+      },
+      "best_mathematical_gate": {
+        "dataset": "sunspots",
+        "seed": 685,
+        "model": "backbone",
+        "eta": 1.0,
+        "alpha": 0.0,
+        "lr": null,
+        "weight_decay": null,
+        "mse": 0.44004136548283407,
+        "scored_steps": 626
+      },
+      "residual": {
+        "dataset": "sunspots",
+        "seed": 685,
+        "model": "residual",
+        "eta": 0.3,
+        "alpha": 0.001,
+        "lr": 0.001,
+        "weight_decay": 0.0,
+        "mse": 0.44053772317957407,
+        "scored_steps": 626
+      }
+    }
+  }
+}
