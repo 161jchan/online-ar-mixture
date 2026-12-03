@@ -219,17 +219,13 @@ Tuning first selects Hedge and positive-share fixed-share separately from 25 com
 
 ### Locked evaluation handoff
 
-Kurt should coordinate the final real-data evaluation with the shared runner. Only after agreement on the frozen protocol, run the following if this runner is the chosen evaluation path (do not run a duplicate held-out pass):
+The real holdouts have already been evaluated with gate initialization 685. To reproduce their metrics and loss plots from the archived predictions, follow the [shared evaluation instructions](results/evaluation/README.md).
 
-```bash
-python -m experiments.evaluate_tuned_gates --mode real --confirm-heldout
-```
-
-The runner exports `outputs/tuned_gates/<mode>/<dataset>/predictions.npz` and `results/gates/tuned_<mode>_results.csv`. The NPZ includes target indices, masks, targets, normalization, and `<model>_predictions_standardized`, `<model>_predictions_raw`, `<model>_weights`, `<model>_losses_standardized`, `<model>_losses_raw` for `uniform`, `hedge`, `fixed_share`, `residual`. Predictions have shape (T,n), weights (T,L), losses (T,). Use the scoring mask for every metric. The older `evaluate_saved_forecasts` interface above remains available for frozen-residual/FPE checks. RLS, oracles and non-AR integration remain separate team tasks.
+The runner exports `outputs/tuned_gates/<mode>/<dataset>/predictions.npz` and `results/gates/tuned_<mode>_results.csv`. The NPZ includes target indices, masks, targets, normalization, and `<model>_predictions_standardized`, `<model>_predictions_raw`, `<model>_weights`, `<model>_losses_standardized`, `<model>_losses_raw` for `uniform`, `hedge`, `fixed_share`, `residual`. Predictions have shape (T,n), weights (T,L), losses (T,). Use the scoring mask for every metric. The older `evaluate_saved_forecasts` interface above remains available for frozen-residual/FPE checks. The shared evaluation scores RLS and the three hindsight comparators, and includes a separate non-AR expert experiment.
 
 ### Gate results and verification
 
-95 repository unit tests passed (including 11 new ablation tests). Completed 357 synthetic ablation runs, 74 real-prefix tuning runs, 259 synthetic tuning runs and 84 locked synthetic evaluation runs. Default-setting ablations are not tuned comparisons.
+At the gate handoff, 95 repository unit tests passed (including 11 new ablation tests). Completed 357 synthetic ablation runs, 74 real-prefix tuning runs, 259 synthetic tuning runs and 84 locked synthetic evaluation runs. Default-setting ablations are not tuned comparisons.
 
 | Gate ablation (default settings) | Mean improvement vs fixed-share (%) | Wins / 21 |
 | --- | ---: | ---: |
@@ -255,7 +251,7 @@ Locked synthetic results (standardized squared vector loss, mean +/- sample SD a
 | Switching n=3 T=2000 | 1.262916 +/- .459547 | 1.238143 +/- .446477 | 1.228891 +/- .441573 | 1.227710 +/- .442572 |
 | Switching n=3 T=500 | 1.461553 +/- .572714 | 1.441344 +/- .558475 | 1.432979 +/- .551809 | 1.431542 +/- .552964 |
 
-Residual wins against tuned fixed-share in 19/21 streams and has the lowest mean among these four gates in 6/7 settings. Gains are small; significance is not established. Hedge has the lowest mean in stationary n=1. ETTh1 expert stale/fallback diagnostics must be considered in interpreting results. Real held-out gate results, shared evaluation integration and final figures remain pending.
+Residual wins against tuned fixed-share in 19/21 streams and has the lowest mean among these four gates in 6/7 settings. Gains are small; significance is not established. Hedge has the lowest mean in stationary n=1. ETTh1 expert stale/fallback diagnostics must be considered in interpreting results. The [integrated evaluation and figures](results/evaluation/README.md) cover all synthetic streams and both real holdouts.
 
 Regenerate the locked synthetic summary table without refitting:
 
@@ -338,7 +334,7 @@ FPE(p)=det(Sigma_p)*((Neff+p*n+1)/(Neff-p*n-1))^n, Neff=1/(1-lambda). Evaluate i
 
 All 21 existing 10,000-row synthetic datasets are reused, seeds 685,686,687; main L=8, lambda=.99 was fixed in advance. L=4,8,12 and lambda=.98,.99,.995 are compared on stationary and T=500 data for n=1,3. L and lambda vary separately; no gate ablations in the expert-only experiments. Each L uses its required 5L warm-up. Comparisons use common targets 60..9999 and raw loss, with sample SD across three seeds; aggregate removes the short earlier prefix by deterministic replay. Main metrics retain the assignment's full post-warm-up interval.
 
-For each real series, select lambda from the same three-value grid using only first-20% prequential standardized FPE loss; write frozen_protocol.json before the full pass. L=8 stays fixed. The remaining 80% is evaluated once with ongoing causal updates. Held-out metrics are separate from descriptive full-stream metrics. Experts/FPE are deterministic, so real-stream repetitions under different gate seeds would be identical.
+For each real series, select lambda from the same three-value grid using only first-20% prequential standardized FPE loss; write frozen_protocol.json before the full pass. L=8 stays fixed. The remaining 80% is evaluated once with ongoing causal updates. Held-out metrics are separate from descriptive full-stream metrics. The expert forecasts and FPE choices are deterministic for the frozen real streams. The learned residual can change across gate initializations.
 
 ETTh1: [ETDataset, Zhou et al., Informer (AAAI 2021)](https://github.com/zhouhaoyi/ETDataset), all seven numeric columns in source order; date is excluded from model inputs. Hourly timestamps are timezone-naive source labels. Sunspots: [WDC-SILSO, Royal Observatory of Belgium, Brussels](https://www.sidc.be/SILSO/datafiles), monthly V2.0 column 4, [DOI](https://doi.org/10.24414/qnza-ac80), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Monthly timestamps label the first of the month. These are frozen historical vintages, not an as-published historical-vintage backtest.
 
