@@ -185,7 +185,7 @@ print(result["mse_standardized"])
 print(result["mse_raw"])
 ```
 
-For locked hyperparameter evaluation and three-seed real-data evaluation, use `experiments.evaluate_tuned_gates` as described below.
+Use `experiments.evaluate_tuned_gates` for the locked synthetic experiment and `experiments.evaluation.joint_real` for the joint three-seed real experiment. [Archived evaluation and reproduction instructions](results/evaluation/README.md)
 
 ### Evaluation output dictionary
 
@@ -329,7 +329,7 @@ python -m experiments.evaluate_tuned_gates \
 
 Tuning first selects Hedge and positive-share fixed-share separately from 25 combinations, then selects the residual optimizer from 12 combinations using the best positive-share backbone.
 
-Synthetic selection uses seed 685 separately for each setting; all three seeds were previously examined, so these are development comparisons, not independent tests.
+The original synthetic gate search used seed 685 separately for each setting at λ = 0.99. The three previously examined seeds (685–687) serve as development data. We then selected λ per setting on those streams and tested the frozen choices on new streams (688–690). [Synthetic tuning protocol and results](results/evaluation/README.md#synthetic-forgetting-factor)
 
 Real tuning uses only the first 20% of each stream.
 
@@ -466,87 +466,34 @@ PY
 
 All six boundary checks passed during development testing.
 
-#### Final held-out evaluation
+#### Final real-data evaluation
 
-The previous real holdouts have already been evaluated with gate initialization 685. Existing archived results are documented in the [shared evaluation instructions](results/evaluation/README.md).
+We initialized the AR experts, RLS and three residual gates from scratch with the frozen development settings. The joint runner made predictions for 685, 686 and 687 before revealing each target, using one chronological loop per dataset. The team had previously reviewed a separate seed-685 evaluation on these holdouts. The restart measures sensitivity across initializations on those same series. [Run protocol and archived results](results/evaluation/README.md)
 
-The updated runner adds seeds 686 and 687 and supports aggregation across all three initializations.
+The residual gate scored 8.40858 ± 0.00253 on ETTh1, a 1.17% reduction in standardized vector MSE relative to fixed-share. On monthly sunspots, uniform averaging led at 0.36762. The residual scored 0.37019 ± 0.00022, 0.20% above fixed-share. The standard deviation measures variability across gate initializations.
 
-The updated three-seed held-out evaluation has not been executed as part of this gate-runner update.
+Rebuild the tables and figures from saved predictions with the project environment active.
 
-Before executing the final three-seed evaluation:
-
-1. Confirm the interpretation of the assignment's single-pass requirement.
-2. Preserve the existing seed-685 archived predictions and metrics.
-3. Confirm that the previously selected hyperparameters remain unchanged.
-4. Update the shared evaluation scripts to consume the new per-seed output paths.
-5. Coordinate the final evaluation with the team.
-
-Once the protocol has been agreed upon, the final evaluation command is:
-
-```bash
-python -m experiments.evaluate_tuned_gates \
-    --mode real \
-    --confirm-heldout
+```sh
+OUT="$(mktemp -d)"
+python -m experiments.evaluation.score --repo . --output "$OUT"
+python -m experiments.evaluation.overview "$OUT"
 ```
-
-The current runner evaluates each initialization separately in chronological order, with one predict-before-update pass per seed.
-
-Hyperparameters remain fixed throughout. The model parameters and gate weights continue to update causally after observing each target.
-
-Only the held-out 80% contributes to final held-out metrics.
-
-If the assignment requires a literal single traversal of the real stream across all three initializations, the seeded gates must instead be advanced together within one chronological loop.
-
-The interpretation of this requirement should be confirmed before the final evaluation.
-
-The runner rejects truncated held-out evaluations and protects existing held-out outputs against accidental overwriting.
-
-If existing outputs prevent execution, do not delete them or bypass the protection without coordinating with the team.
-
-Previously archived seed-685 results should be reused where appropriate to avoid unnecessary repeated evaluation.
 
 ### Locked evaluation output files
 
-Synthetic predictions retain the existing directory structure:
+Synthetic predictions are in `outputs/tuned_gates/synthetic/<setting>/seed_<seed>/predictions.npz`. The current real-data archive is under `results/evaluation/joint-real/` and uses these relative paths.
 
 ```text
-outputs/tuned_gates/synthetic/<setting>/seed_<seed>/predictions.npz
-```
-
-Real-data predictions use separate directories for each dataset and initialization seed:
-
-```text
-outputs/tuned_gates/real/
-├── evaluation_manifest.json
-├── etth1/
-│   ├── seed_685/predictions.npz
-│   ├── seed_686/predictions.npz
-│   └── seed_687/predictions.npz
-└── sunspots/
-    ├── seed_685/predictions.npz
-    ├── seed_686/predictions.npz
-    └── seed_687/predictions.npz
-```
-
-The older single-seed real-data output layout was:
-
-```text
-outputs/tuned_gates/real/<dataset>/predictions.npz
-```
-
-Downstream evaluation scripts that assume the older layout need to be updated to read the new seed-specific paths.
-
-The updated runner exports:
-
-```text
+evaluation_manifest.json
+outputs/experts_fpe/real/<dataset>/forecasts.npz
+outputs/tuned_gates/real/<dataset>/seed_<seed>/predictions.npz
+results/gates/selected_real_hyperparameters.json
 results/gates/tuned_real_results.csv
 results/gates/tuned_real_summary.csv
 ```
 
-The first CSV contains individual model results for each dataset and seed.
-
-The summary CSV contains the mean and sample standard deviation across the three seeds.
+The original seed-685 exports stay in `outputs/tuned_gates/real/<dataset>/predictions.npz`. The shared scorer defaults to the current joint archive.
 
 ### Prediction archive contents
 
@@ -591,7 +538,7 @@ Example:
 from pathlib import Path
 import numpy as np
 
-root = Path("outputs/tuned_gates/real")
+root = Path("results/evaluation/joint-real/outputs/tuned_gates/real")
 
 for dataset in ("etth1", "sunspots"):
 
@@ -667,22 +614,11 @@ Positive values indicate lower loss than fixed-share.
 
 For deterministic methods, standard deviation across initialization seeds is expected to be zero.
 
-The evaluation manifest records:
-
-- Evaluation status.
-- Dataset names.
-- Initialization seeds.
-- Selected hyperparameters.
-- Evaluation protocol.
-- Number of completed model runs.
-
-The manifest is marked `started` before held-out evaluation and `completed` after successful result export.
-
-An interrupted run must be reviewed before any further held-out processing.
+The joint run manifest records status, seeds, dataset hashes, channel and target counts, FPE fallback counts and prior access to the holdouts. The frozen settings are stored alongside the results. The runner reserves a fresh directory and marks the run complete after exporting all results.
 
 ### Gate results and verification
 
-The latest repository verification passed all 97 unit tests, including the 11 gate-ablation tests.
+The latest repository verification passed all 103 unit tests, including the 11 gate-ablation tests.
 
 Completed gate experiments:
 
@@ -712,7 +648,7 @@ Default-setting ablations are not tuned comparisons.
 | Learnable backbone | .191 | 19 |
 | Hedge | -.093 | 9 |
 
-Locked synthetic results (standardized squared vector loss, mean +/- sample SD across three seeds):
+Original locked synthetic results (standardized squared vector loss, mean +/- sample SD across three seeds). The [CPU reproduction](results/evaluation/group_metrics.csv) includes all nine methods and minor floating-point differences.
 
 | Setting | Uniform | Hedge | Fixed-share | Residual |
 | --- | --- | --- | --- | --- |
@@ -724,7 +660,11 @@ Locked synthetic results (standardized squared vector loss, mean +/- sample SD a
 | Switching n=3 T=2000 | 1.262916 +/- .459547 | 1.238143 +/- .446477 | 1.228891 +/- .441573 | 1.227710 +/- .442572 |
 | Switching n=3 T=500 | 1.461553 +/- .572714 | 1.441344 +/- .558475 | 1.432979 +/- .551809 | 1.431542 +/- .552964 |
 
-Residual wins against tuned fixed-share in 19/21 streams and has the lowest mean among these four gates in 6/7 settings.
+At λ = 0.99, the residual beat tuned fixed-share on 19 of 21 development streams and had the lowest mean among these four gates in six of seven settings.
+
+On fresh streams (688–690), tuning λ lowered residual MSE in four settings, raised it in one and kept λ = 0.99 in two. The residual beat fixed-share on 17 of 21 streams at the selected λ. [Paired comparison](results/evaluation/synthetic-lambda/paired_comparison.png)
+
+**Limitations.** Three runs per setting give limited evidence. The real-data holdouts had already been evaluated at seed 685, so the joint restart measures initialization sensitivity on previously seen series. ETTh1’s FPE baseline reused its previous order on 58.95% of scored hours. [Methodological details](results/evaluation/README.md#methodological-limitations)
 
 Gains are small; significance is not established.
 
@@ -732,9 +672,7 @@ Hedge has the lowest mean in stationary n=1.
 
 ETTh1 expert stale/fallback diagnostics must be considered in interpreting results.
 
-The [integrated evaluation and figures](results/evaluation/README.md) cover all synthetic streams and the previously evaluated real holdouts.
-
-The updated three-seed real-data results still require integration.
+The [integrated evaluation and figures](results/evaluation/README.md) cover all 21 synthetic streams and both real datasets across three gate initializations.
 
 ### Three-seed development smoke test results
 
@@ -833,16 +771,9 @@ Completed:
 - Development-only testing.
 - Holdout boundary verification.
 - Held-out rerun protection.
-- All 97 repository unit tests.
+- All 103 repository unit tests.
 
-Remaining integration tasks:
-
-- Confirm the single-pass evaluation interpretation.
-- Preserve the existing seed-685 real-data results.
-- Coordinate evaluation of the additional real-data seeds.
-- Integrate seed-specific predictions into the shared evaluation.
-- Update final real-data tables and figures.
-- Complete report integration.
+The three-seed evaluation, plots and comparison tables are available for report integration. [All method means and standard deviations](results/evaluation/group_metrics.csv)
 
 No additional hyperparameter tuning should be performed after inspecting held-out results.
 
@@ -994,7 +925,7 @@ Ties choose the smallest order.
 
 If all are excluded, retain the previous selected order (initially 1), flag fallback, and forecast with its retained coefficients.
 
-All 21 existing 10,000-row synthetic datasets are reused, seeds 685,686,687; main L=8, lambda=.99 was fixed in advance.
+The original expert study used all 21 existing 10,000-row synthetic streams (685–687) at L = 8 and λ = 0.99.
 
 L=4,8,12 and lambda=.98,.99,.995 are compared on stationary and T=500 data for n=1,3.
 
@@ -1020,7 +951,7 @@ The learned residual can change across gate initializations.
 
 The updated gate runner supports seeds 685, 686 and 687 while retaining the frozen expert forecasts and hyperparameters.
 
-The three-seed gate evaluation protocol and existing seed-685 archives should be coordinated before executing additional held-out runs.
+Use the [joint archive](results/evaluation/joint-real/evaluation_manifest.json) to reproduce real evaluation metrics from the completed run.
 
 ETTh1: [ETDataset, Zhou et al., Informer (AAAI 2021)](https://github.com/zhouhaoyi/ETDataset), all seven numeric columns in source order; date is excluded from model inputs.
 
@@ -1044,7 +975,7 @@ Cached source bytes remain unmodified; manifests record URLs, retrieval times, v
 
 All 43 expert/data correctness checks passed in the original expert verification.
 
-The latest full repository test suite passed all 97 tests.
+The latest full repository test suite passed all 103 tests.
 
 At L=8 and lambda=.99, stationary FPE raw loss was 1.04270 +/- 0.01826 for n=1 and 3.34593 +/- 0.13200 for n=3 (three-seed mean +/- sample SD; vector loss sums channels).
 
@@ -1083,7 +1014,9 @@ Human multichannel review remains pending.
 - `gates/evaluation.py`: Shared forecast evaluation interface.
 - `experiments/gate_ablations.py`: Gate architecture, feature and optimizer ablations.
 - `experiments/tune_gates.py`: Development-only hyperparameter selection.
-- `experiments/evaluate_tuned_gates.py`: Locked evaluation and three-seed real-data prediction export.
+- `experiments/evaluate_tuned_gates.py` builds the tuned gates and exports predictions.
+- `experiments/evaluation/joint_real.py` runs the shared chronological evaluation with three fresh gate initializations.
+- `experiments/evaluation/score.py` scores all nine methods using archived forecasts.
 - `tests/test_pipeline.py` and `tests/test_synthetic.py`: Original scalar/data checks.
 - `tests/test_multichannel.py`: Independent population, matrix and online checks.
 - `tests/test_fpe_real.py`: FPE boundaries, missing cells, timestamp/cache checks.

@@ -28,8 +28,24 @@ class RLSStacker:
             self.inverse_covariance -= np.outer(gain, projected)
 
 
+def rls_predictions(archive):
+    """Use predictions made in the joint loop, or replay older expert-only exports."""
+    if "rls_predictions_standardized" in archive:
+        return archive["rls_predictions_standardized"]
+    forecasts = archive["forecasts_standardized"]
+    targets = archive["targets_standardized"]
+    stacker = RLSStacker(forecasts.shape[1])
+    rls = np.empty_like(targets)
+    for row, (expert_forecasts, target, observed) in enumerate(
+        zip(forecasts, targets, archive["observed_mask"])
+    ):
+        rls[row] = stacker.predict(expert_forecasts)
+        stacker.update(expert_forecasts, target, observed)
+    return rls
+
+
 def compare(archive, segments, *, score_start=0):
-    """Replay RLS and score all methods on the same fully observed targets.
+    """Score RLS and the reference methods on the same fully observed targets.
 
     RLS learns from observed values in the prefix and continues updating after
     each prediction in the scoring interval. Hindsight experts are selected
@@ -42,13 +58,7 @@ def compare(archive, segments, *, score_start=0):
     if not score.any():
         raise ValueError("No fully observed targets in the scoring interval")
 
-    stacker = RLSStacker(forecasts.shape[1])
-    rls = np.empty_like(targets)
-    for row, (expert_forecasts, target, observed) in enumerate(
-        zip(forecasts, targets, archive["observed_mask"])
-    ):
-        rls[row] = stacker.predict(expert_forecasts)
-        stacker.update(expert_forecasts, target, observed)
+    rls = rls_predictions(archive)
 
     scored_targets = targets[score]
     expert_losses = np.square(forecasts[score] - scored_targets[:, None, :]).sum(axis=2)

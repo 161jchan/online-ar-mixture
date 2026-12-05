@@ -1,0 +1,97 @@
+{
+  "configuration": {
+    "max_order": 8,
+    "forgetting_factor": 0.995,
+    "epsilon": 1e-06,
+    "variance_floor": 1e-12,
+    "reflection_margin": 1e-10,
+    "normalization_floor": 1e-12
+  },
+  "channels": 1,
+  "rows": 3334,
+  "warmup_length": 40,
+  "scored_observations": 3293,
+  "excluded_incomplete_targets": 1,
+  "expert_mse_standardized": [
+    0.43072707471660715,
+    0.40003771259370263,
+    0.38774795792606076,
+    0.38307061870945786,
+    0.3843126217401475,
+    0.38597466285075865,
+    0.3868494708036558,
+    0.3888916064848354
+  ],
+  "expert_mse_raw": [
+    718.6777482227337,
+    667.4718618052316,
+    646.9661315430685,
+    639.1618865508682,
+    641.2341963585778,
+    644.0073490878642,
+    645.4669857037627,
+    648.8743347167797
+  ],
+  "fpe_mse_standardized": 0.38589640763309263,
+  "fpe_mse_raw": 643.8767785086721,
+  "fpe_order_counts": [
+    0,
+    11,
+    649,
+    1503,
+    454,
+    280,
+    320,
+    76
+  ],
+  "fpe_fallback_scored_steps": 0,
+  "stale_fraction_by_order": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "max_stale_steps_by_order": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "scored_states_with_guard": 0,
+  "fresh_counts": [
+    3294,
+    3294,
+    3294,
+    3294,
+    3294,
+    3294,
+    3294,
+    3294
+  ],
+  "direct_solve": {
+    "valid_order_comparisons": 0,
+    "maximum_absolute_difference": 0.0,
+    "atol": 1e-08,
+    "rtol": 1e-08
+  },
+  "normalization": {
+    "mean": 114.9625,
+    "scale": 40.847550033631144,
+    "ddof": 0,
+    "frozen": true,
+    "warmup_length": 40,
+    "constant_warmup": false
+  },
+  "loss_units": "Mean squared Euclidean norm, summed across channels; not divided by n",
+  "timing": "Row t is forecast with observations [0,t); covariance/fresh/FPE also pre-target",
+  "split_index": 666,
+  "source_sha256": "1cf8a1f6f28ff9ee479783d72fa323eb70a824056450ccf60d0152fa28abd72f"
+}

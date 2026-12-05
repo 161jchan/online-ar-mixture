@@ -53,7 +53,7 @@ def verify_fit(snapshot, epsilon):
     return maximum, count
 
 
-def run_stream(values, config, *, observed=None, save_arrays=True, verify=True):
+def run_stream(values, config, *, observed=None, save_arrays=True, verify=True, forecaster=None):
     """Receive observations only. Generating coefficients never enter this loop."""
     x = np.asarray(values, dtype=float)
     if x.ndim == 1:
@@ -107,6 +107,8 @@ def run_stream(values, config, *, observed=None, save_arrays=True, verify=True):
                             fresh=diag["fresh"], previous_order=previous_order)
         previous_order = choice.order
         forecast_raw = bank.inverse_transform(forecast_z)
+        if forecaster is not None:
+            forecaster.predict(forecast_z)
         target_z = bank.standardize(x[t])
         if observed[t].all():
             sum_z += ((forecast_z-target_z)**2).sum(axis=1)
@@ -138,6 +140,8 @@ def run_stream(values, config, *, observed=None, save_arrays=True, verify=True):
                 paths_z.append(s["coefficients_standardized"])
                 paths_raw.append(s["coefficients_raw"])
         bank.update(x[t])
+        if forecaster is not None:
+            forecaster.update(forecast_z, target_z, observed[t])
     if not scored:
         raise ValueError("No fully observed targets after warm-up")
     summary = {

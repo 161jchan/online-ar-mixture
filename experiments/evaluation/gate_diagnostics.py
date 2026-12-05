@@ -4,12 +4,12 @@ import csv
 import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
+from experiments.evaluation.figures import STYLE, plt
 
+
+@plt.rc_context(STYLE)
 def diagnostics(gate_file, truth_file, plot_file):
     truth = json.loads(truth_file.read_text())
     regimes = truth["regimes"]
@@ -19,16 +19,16 @@ def diagnostics(gate_file, truth_file, plot_file):
     starts = np.array([regime["start_index"] for regime in regimes])
     orders = np.array([regime["order"] for regime in regimes])
     true_order = orders[np.searchsorted(starts, indices, side="right") - 1]
-    fig, axes = plt.subplots(2, 1, sharex=True, figsize=(12, 5.8), layout="constrained")
+    fig, axes = plt.subplots(2, 1, sharex=True, figsize=(7.55, 4.25), layout="constrained")
     rows = []
     for ax, (name, weights) in zip(axes, models.items()):
         np.testing.assert_allclose(weights.sum(axis=1), 1, atol=2e-6)
         image = ax.imshow(weights.T, origin="lower", aspect="auto", interpolation="nearest",
                           extent=(indices[0]-.5, indices[-1]+.5, .5, weights.shape[1]+.5),
-                          vmin=0, vmax=1, cmap="viridis")
-        ax.step(indices, true_order, where="mid", color="white", ls="--", lw=1.2)
+                          vmin=0, vmax=1, cmap="cividis")
+        ax.step(indices, true_order, where="mid", color="white", ls="--", lw=.95)
         ax.set(yticks=range(1, weights.shape[1]+1), ylabel="AR order",
-               title="Algorithm 1 (fixed-share)" if name == "fixed_share" else "Learned residual gate")
+               title="(a) Fixed-share" if name == "fixed_share" else "(b) Residual gate")
         # A hit requires the true order to lead all other experts for 20
         # consecutive pre-target predictions, entirely within the new regime.
         for regime in regimes[1:]:
@@ -41,11 +41,12 @@ def diagnostics(gate_file, truth_file, plot_file):
             rows.append(dict(method=name, switch_index=start, true_order=order,
                              first_lead_lag=int(indices[mask][matches[0]]-start) if matches.size else "",
                              reached=int(bool(matches.size))))
-    axes[-1].set_xlabel("Target index (dashed white line = generating order)")
-    fig.colorbar(image, ax=axes, label="Prediction-time weight")
-    fig.suptitle(f"Switching AR weights, n={truth['channels']}, T={truth['regime_length']}, seed {truth['configuration']['seed']}")
+    axes[-1].set_xlabel("Target index")
+    fig.colorbar(image, ax=axes, pad=.025, label="Expert weight")
+    fig.suptitle(f"Switching AR, $n={truth['channels']}$, $T={truth['regime_length']}$, "
+                 f"seed {truth['configuration']['seed']}", fontsize=11)
     plot_file.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(plot_file, dpi=140)
+    fig.savefig(plot_file)
     plt.close(fig)
     return rows
 
