@@ -184,8 +184,12 @@ def evaluate_stream(
                 if hasattr(gate, "discard_pending"):
                     gate.discard_pending()
 
-    targets = stream["targets"][:T]
+    return package_predictions(seed, indices, scoring, stream["observed"][:T],
+                               stream["targets"][:T], mean, scale, predictions, weights)
 
+
+def package_predictions(seed, indices, scoring, observed, targets, mean, scale, predictions, weights):
+    """Export the same losses and archive schema for individual and joint runs."""
     if not scoring.any():
         raise RuntimeError(
             "No scored evaluation observations."
@@ -249,7 +253,7 @@ def evaluate_stream(
         "seed": np.asarray(seed),
         "target_indices": indices,
         "scoring_mask": scoring,
-        "observed_mask": stream["observed"][:T],
+        "observed_mask": observed,
         "targets_standardized": targets,
         "targets_raw": targets * scale + mean,
         "normalization_mean": mean,

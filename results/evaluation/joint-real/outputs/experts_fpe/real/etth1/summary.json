@@ -1,0 +1,121 @@
+{
+  "configuration": {
+    "max_order": 8,
+    "forgetting_factor": 0.98,
+    "epsilon": 1e-06,
+    "variance_floor": 1e-12,
+    "reflection_margin": 1e-10,
+    "normalization_floor": 1e-12
+  },
+  "channels": 7,
+  "rows": 17420,
+  "warmup_length": 40,
+  "scored_observations": 17380,
+  "excluded_incomplete_targets": 0,
+  "expert_mse_standardized": [
+    8.652471486802337,
+    10.537884390020924,
+    11.859455492078146,
+    21.29073495505282,
+    28.808543640358817,
+    30.49079398446241,
+    53.50834017111009,
+    79.78651231043591
+  ],
+  "expert_mse_raw": [
+    19.187225942741943,
+    22.98111425610656,
+    24.93176740606446,
+    46.624270107842015,
+    41.83070998857016,
+    66.76183909708524,
+    92.78913247106624,
+    162.25520681724217
+  ],
+  "fpe_mse_standardized": 8.988726361785426,
+  "fpe_mse_raw": 20.09266782301459,
+  "fpe_order_counts": [
+    15756,
+    1389,
+    199,
+    34,
+    2,
+    0,
+    0,
+    0
+  ],
+  "fpe_fallback_scored_steps": 9627,
+  "stale_fraction_by_order": [
+    0.5539125431530495,
+    0.6974683544303798,
+    0.8038550057537399,
+    0.8817031070195627,
+    0.9417721518987342,
+    0.9746260069044879,
+    0.9917146144994247,
+    0.9985615650172612
+  ],
+  "max_stale_steps_by_order": [
+    188,
+    747,
+    869,
+    914,
+    1676,
+    2953,
+    4958,
+    7583
+  ],
+  "scored_states_with_guard": 17355,
+  "fresh_counts": [
+    7753,
+    5258,
+    3409,
+    2056,
+    1012,
+    441,
+    144,
+    25
+  ],
+  "direct_solve": {
+    "valid_order_comparisons": 0,
+    "maximum_absolute_difference": 0.0,
+    "atol": 1e-08,
+    "rtol": 1e-08
+  },
+  "normalization": {
+    "mean": [
+      6.031400036811829,
+      3.1278250247240065,
+      2.921849998831749,
+      1.2907749921083451,
+      3.0885000109672545,
+      1.525200006365776,
+      20.90010004043579
+    ],
+    "scale": [
+      1.863418295656125,
+      0.9569103173413958,
+      1.7961274719449398,
+      0.6435504087223928,
+      0.6885336244258201,
+      0.18615062064916285,
+      2.7571824607686004
+    ],
+    "ddof": 0,
+    "frozen": true,
+    "warmup_length": 40,
+    "constant_warmup": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "loss_units": "Mean squared Euclidean norm, summed across channels; not divided by n",
+  "timing": "Row t is forecast with observations [0,t); covariance/fresh/FPE also pre-target",
+  "split_index": 3484,
+  "source_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066"
+}

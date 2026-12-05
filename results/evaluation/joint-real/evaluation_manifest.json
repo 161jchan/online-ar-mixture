@@ -1,0 +1,32 @@
+{
+  "status": "completed",
+  "development_only": false,
+  "seeds": [
+    685,
+    686,
+    687
+  ],
+  "previous_holdout_access": "A separate seed-685 evaluation was reviewed before this joint run.",
+  "protocol": "Fresh models. All seeds predict before any updates. One chronological loop per dataset.",
+  "warmup": 40,
+  "K": 5,
+  "device": "cpu",
+  "datasets": {
+    "etth1": {
+      "rows": 17420,
+      "channels": 7,
+      "split": 3484,
+      "scored_targets": 13936,
+      "fpe_fallbacks": 8215,
+      "source_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066"
+    },
+    "sunspots": {
+      "rows": 3334,
+      "channels": 1,
+      "split": 666,
+      "scored_targets": 2667,
+      "fpe_fallbacks": 0,
+      "source_sha256": "1cf8a1f6f28ff9ee479783d72fa323eb70a824056450ccf60d0152fa28abd72f"
+    }
+  }
+}
