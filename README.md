@@ -1,378 +1,284 @@
-# Online mixture of autoregressive experts
+# Online Mixture of Autoregressive Experts: Learning to Gate Levinson–Durbin Predictors
 
-ECE 685D Project 1: Online Mixture of Autoregressive Experts — Learning to Gate Levinson–Durbin Predictors.
+**Tasnuba Islam, Kurt Ma, and Jenny Chan**
 
-Jenny implements data, AR experts and FPE; Tasnuba implements Algorithm 1, Hedge, learned gates and gate ablations; Kurt handles RLS, shared evaluation, real-data integration, L/lambda/K sweeps and non-AR experiments.
+Duke University  
+ECE 685D: Introduction to Deep Learning | Fall 2026
 
-The directions PDF is authoritative. The report uses the supplied ICLR 2024 LaTeX template and its nine-page main-text limit.
+## Overview
 
-## Gate implementation — handoff for Kurt
+This project investigates online time-series forecasting by combining autoregressive (AR) experts of different orders. We extend a mathematical fixed-share backbone with a residual neural gate that learns to adapt expert weights using historical prediction errors.
 
-### Quick start
+The framework is evaluated on stationary, switching and drifting synthetic time series, along with two real-world datasets: ETTh1 and Sunspots.
 
-Run from the repository root in the project virtual environment:
+## Contributors
+
+- **Tasnuba Islam:** Fixed-share backbone, residual neural gate, feature construction, online training, gate ablations and hyperparameter tuning.
+- **Kurt Ma:** RLS baseline, integrated evaluation, sensitivity experiments, non-AR experts and visualization.
+- **Jenny Chan:** Data pipelines, scalar and multichannel AR experts, Levinson–Durbin recursion, FPE baseline and expert diagnostics.
+
+## Repository Structure
+
+```text
+data/           # Data generation and preprocessing
+experts/        # AR experts and FPE baseline
+gates/          # Mathematical and neural gating methods
+experiments/    # Experiment and evaluation scripts
+outputs/        # Cached forecasts and predictions
+results/        # Experimental results and figures
+tests/          # Unit tests
+requirements.txt
+```
+
+## Installation
 
 ```bash
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+git clone https://github.com/161jchan/online-ar-mixture.git
+cd online-ar-mixture
+
+python3 -m venv .venv
+source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+All experiments can be executed on CPU. Run the following reproduction commands from the repository root.
+
+## 1. Data Generation and Autoregressive Experts
+
+### 1.1 Synthetic Data Generation
+
+```bash
+python -m experiments.generate_synthetic
+```
+
+The synthetic experiments include seven stationary, switching and drifting settings.
+
+- Development seeds: 685, 686, 687.
+- Fresh confirmation seeds: 688, 689, 690.
+
+Generated datasets are stored in:
+
+```text
+data/generated/
+```
+
+### 1.2 Real-Data Preprocessing
+
+Real datasets:
+
+- [ETTh1](https://github.com/zhouhaoyi/ETDataset)
+- [Sunspots](https://www.sidc.be/SILSO/datafiles)
+
+Download or verify the cached datasets:
+
+```bash
+python -m data.real --download
+```
+
+<!-- Jenny: Add dataset specifications, preprocessing and data provenance here. -->
+
+### 1.3 Scalar and Multichannel AR Experts
+
+<!-- Jenny: Add expert implementation details and usage instructions here. -->
+
+### 1.4 FPE Baseline
+
+<!-- Jenny: Add FPE implementation and configuration details here. -->
+
+### 1.5 Generate Expert Forecasts
+
+```bash
+python -m experiments.experts_fpe synthetic --variants
+python -m experiments.experts_fpe real
+python -m experiments.experts_fpe aggregate
+python -m experiments.experts_fpe plots
+```
+
+Expert forecasts are saved in:
+
+```text
+outputs/experts_fpe/
+```
+
+All gating methods use shared expert forecasts for consistent comparison. If using the provided forecast archives, regeneration is not required.
+
+### 1.6 Expert Diagnostics and Results
+
+<!-- Jenny: Add expert verification, sensitivity experiments, diagnostic commands and result locations here. -->
+
+## 2. Mathematical and Neural Gating
+
+### 2.1 Gate Implementation
+
+The gating framework combines a mathematical fixed-share backbone with a residual MLP that learns corrections to the expert mixture weights.
+
+All gates follow a causal predict-then-update protocol. Historical features are constructed before observing the current target, and neural parameters are updated online after the target becomes available.
+
+| File | Description |
+|---|---|
+| `gates/backbone.py` | Fixed-share backbone and Hedge |
+| `gates/features.py` | Historical error features |
+| `gates/residual_mlp.py` | Residual neural network |
+| `gates/online_gate.py` | Online prediction and training |
+| `gates/warmup.py` | Causal warm-up initialization |
+| `gates/evaluation.py` | Gate evaluation using cached forecasts |
+| `gates/ablation_features.py` | Alternative feature configurations |
+| `gates/ablation_gate.py` | Configurable gate architectures |
+| `gates/learnable_backbone.py` | Learnable backbone parameters |
+| `gates/plain_mlp.py` | Plain neural gate |
+| `gates/sparse_gate.py` | Sparse residual gate |
+
+### 2.2 Default Gate Configuration
+
+| Parameter | Value |
+|---|---:|
+| Number of experts | 8 |
+| Error-history length | 5 |
+| Warm-up observations | 40 |
+| Input dimension | 64 |
+| Hidden dimension | 64 |
+| EWMA decay rates | 0.90, 0.99 |
+| Backbone learning rate (eta) | 0.1 |
+| Sharing coefficient (alpha) | 0.01 |
+| Residual learning rate | 0.001 |
+| Weight decay | 0.1 |
+| Optimizer | AdamW |
+| Forgetting factor | 0.99 |
+| Default seed | 685 |
+
+The default gate uses historical centered log-errors, exponentially weighted error statistics and mathematical backbone logits.
+
+The residual MLP uses ReLU activation and a zero-initialized output layer. Setting `train_residual=False` disables neural updates and reproduces the mathematical backbone within numerical tolerance.
+
+These defaults are used for the gate ablations. Final evaluation uses the selected hyperparameter configurations.
+
+### 2.3 Standalone Examples
+
+Run the mathematical backbone and residual gate demonstrations:
+
+```bash
 python -m experiments.backbone_example
 python -m experiments.residual_gate_example
 ```
 
-The gate requires PyTorch in addition to NumPy. Ensure `requirements.txt` includes `torch>=2.2,<3`.
+These examples demonstrate expert weighting, online updates and frozen-residual equivalence.
 
-### Folder structure (Tasnuba's contribution)
+### 2.4 Gate Architecture and Feature Ablations
 
-```text
-gates/
-├── __init__.py
-├── backbone.py
-├── features.py
-├── residual_mlp.py
-├── online_gate.py
-├── warmup.py
-├── ablation_features.py
-├── ablation_gate.py
-├── learnable_backbone.py
-├── plain_mlp.py
-├── sparse_gate.py
-└── evaluation.py
-
-experiments/
-├── backbone_example.py
-├── residual_gate_example.py
-├── gate_ablations.py
-├── tune_gates.py
-└── evaluate_tuned_gates.py
-
-tests/
-├── test_backbone.py
-├── test_gate.py
-├── test_warmup.py
-└── test_ablations.py
-
-results/
-└── gates/
-    ├── synthetic_results.csv
-    ├── ablation_results.csv
-    ├── ablation_summary.csv
-    ├── ablation_by_setting.csv
-    ├── tuning_real.csv
-    ├── tuning_synthetic.csv
-    ├── selected_real_hyperparameters.json
-    ├── selected_synthetic_hyperparameters.json
-    ├── tuned_synthetic_results.csv
-    └── tuned_synthetic_summary.csv
-```
-
-| File | Purpose |
-| --- | --- |
-| `gates/backbone.py` | `FixedShareBackbone`: Algorithm 1; set `alpha=0` for Hedge. |
-| `gates/features.py` | `GateFeatures`: historical log-centered expert errors, two EWMAs and centered backbone log-weights. |
-| `gates/residual_mlp.py` | `ResidualMLP`: two-layer ReLU network with zero-initialized output layer; adds learned corrections to backbone logits. |
-| `gates/online_gate.py` | `OnlineResidualGate`: combines the backbone, features and MLP; performs one AdamW update per observed target. Set `train_residual=False` for frozen residual verification. |
-| `gates/warmup.py` | `prefix_forecast` and `build_warmup_errors`: causal historical errors from warm-up prefixes. |
-| `gates/evaluation.py` | `evaluate_saved_forecasts`: interface for comparisons using Jenny's cached forecasts. |
-| `gates/ablation_features.py` | Five configurable feature sets. |
-| `gates/ablation_gate.py` | Online wrapper for residual, plain and sparse gates. |
-| `gates/learnable_backbone.py` | Online differentiable eta/alpha with one-step truncated gradients. |
-| `gates/plain_mlp.py` | MLP gate without backbone inputs or residual logits. |
-| `gates/sparse_gate.py` | Top-k masked softmax residual gate. |
-| `experiments/backbone_example.py` | Standalone Algorithm 1 integration example. |
-| `experiments/residual_gate_example.py` | Live expert-bank comparison of Hedge, Algorithm 1, residual, frozen residual, FPE and individual AR experts. |
-| `experiments/gate_ablations.py` | Shared-cache synthetic ablation runner. |
-| `experiments/tune_gates.py` | Sequential backbone and residual optimizer tuning. |
-| `experiments/evaluate_tuned_gates.py` | Locked-parameter evaluation, three-seed real-data support, prediction export and aggregate summaries. |
-| `tests/test_backbone.py` | 12 backbone tests. |
-| `tests/test_gate.py` | 17 feature, architecture and online-training tests. |
-| `tests/test_warmup.py` | 12 causal warm-up tests. |
-| `tests/test_ablations.py` | 11 additional gate tests. |
-| `results/gates/synthetic_results.csv` | Preliminary results from 21 synthetic runs; not final tuned results. |
-
-### Architecture and online update
-
-For expert errors $e_t(i)=\|y_t-\hat y_t^{(i)}\|_2^2$, Algorithm 1 uses normalized exponential weighting followed by uniform sharing.
-
-Hedge is the special case `alpha=0`.
-
-The uniform baseline uses `alpha=1` with a valid positive eta, maintaining equal expert weights.
-
-The residual gate computes:
-
-`softmax(center(log(w)) + MLP(u))`
-
-where `u` contains the previous K log-centered error vectors, log-centered EWMAs of squared errors (beta=.90,.99), and centered backbone logits.
-
-The default feature dimension is `(K+3)*L=64`.
-
-At each step:
-
-1. Obtain the pre-target expert forecasts.
-2. Predict using the current gate weights.
-3. Cache the features, logits and expert forecasts.
-4. Observe the target.
-5. Update the backbone.
-6. Take one AdamW step using the cached pre-target inputs.
-7. Update the error history.
-
-Expert forecasts and backbone logits are detached.
-
-The final MLP layer starts at zero, so the initial gate matches Algorithm 1. A frozen residual matches Algorithm 1 throughout up to floating-point tolerance.
-
-The first 5L observations initialize the expert bank and gate history. Warm-up predictions use only available prefixes, with historical residuals expressed using the final warm-up scale.
-
-No backbone or MLP training occurs during warm-up. This prefix-based initialization is an implementation convention.
-
-### Default parameters (preliminary, not tuned)
-
-| Parameter | Default |
-| --- | --- |
-| L (expert count) | 8 |
-| K (error history) | 5 |
-| EWMA betas | .90, .99 |
-| Hidden width | 64 |
-| eta (backbone learning rate) | .1 |
-| alpha (fixed share) | .01 |
-| lr (AdamW) | .001 |
-| weight_decay | .1 |
-| Default initialization seed | 685 |
-| Evaluation seeds | 685, 686, 687 |
-| Synthetic forgetting factor | .99 |
-| Warm-up | 5L |
-
-### Recommended evaluation entry point
-
-Use `gates/evaluation.py` to avoid refitting the AR experts for each gate configuration. All gates receive identical pre-target forecasts.
-
-```python
-import numpy as np
-import torch
-from experts.online import ExpertConfig
-from gates.evaluation import evaluate_saved_forecasts
-
-torch.set_num_threads(1)
-
-dataset = "stationary/n1/seed_685"
-
-config = ExpertConfig(
-    max_order=8,
-    forgetting_factor=.99,
-)
-
-with np.load(
-    f"data/generated/{dataset}/observations.npz"
-) as data:
-    values = data["observations_raw"]
-
-result = evaluate_saved_forecasts(
-    forecast_path=(
-        f"outputs/experts_fpe/synthetic/"
-        f"{dataset}/forecasts.npz"
-    ),
-    warmup_values=values[:5 * config.max_order],
-    config=config,
-    K=5,
-    eta=.1,
-    alpha=.01,
-    hidden_dim=64,
-    lr=.001,
-    weight_decay=.1,
-    seed=685,
-    update_on_imputed=False,
-)
-
-print(result["mse_standardized"])
-print(result["mse_raw"])
-```
-
-Use `experiments.evaluate_tuned_gates` for the locked synthetic experiment and `experiments.evaluation.joint_real` for the joint three-seed real experiment. [Archived evaluation and reproduction instructions](results/evaluation/README.md)
-
-### Evaluation output dictionary
-
-Let T be the number of post-warm-up forecast rows, L the number of experts, and n the number of channels.
-
-| Key | Contents / shape |
-| --- | --- |
-| `target_indices` | Original target indices `(T,)`. |
-| `scoring_mask` | Boolean mask `(T,)`; use for every reported metric. |
-| `observed_mask` | Per-channel observation mask `(T,n)`. |
-| `predictions_standardized`, `predictions_raw` | Dictionaries keyed by `hedge`, `backbone`, `residual`, `frozen`, `fpe`; each `(T,n)`. |
-| `weights` | Dictionaries keyed by `hedge`, `backbone`, `residual`, `frozen`; each `(T,L)`. Weights are pre-target. |
-| `losses_standardized`, `losses_raw` | Per-step losses `(T,)` for each method; `expert` is `(T,L)`. |
-| `mse_standardized`, `mse_raw` | Masked mean losses; `expert` contains one value per AR order. |
-| `scored_observations` | Number of scored targets. |
-| `training_steps` | Number of residual gate updates. |
-
-Example for comparison metrics:
-
-```python
-mask = result["scoring_mask"]
-loss = result["losses_standardized"]
-
-residual = loss["residual"][mask]
-backbone = loss["backbone"][mask]
-expert = loss["expert"][mask]
-
-best_fixed_loss = expert.sum(axis=0).min()
-
-regret_best_fixed = (
-    residual.sum() - best_fixed_loss
-)
-
-per_step_oracle = expert.min(axis=1)
-
-regret_per_step_oracle = (
-    residual - per_step_oracle
-).sum()
-
-improvement_pct = (
-    100
-    * (backbone.mean() - residual.mean())
-    / backbone.mean()
-)
-```
-
-Use original target indices for regime/segment boundaries. Compare methods on identical masks and units.
-
-Losses sum squared errors across channels (not divided by n).
-
-### Real-data evaluation protocol
-
-| Dataset | Channels | Forgetting factor | Split index | Held-out scored targets |
-| --- | ---: | ---: | ---: | ---: |
-| Sunspots | 1 | .995 | 666 | 2667 |
-| ETTh1 | 7 | .98 | 3484 | 13936 |
-
-Reuse `load_real(name)` from `data.real` and the configuration in the corresponding `summary.json`.
-
-Saved forecasts are under:
-
-```text
-outputs/experts_fpe/real/<name>/forecasts.npz
-```
-
-For tuning, `experiments.tune_gates` restricts processing to target indices strictly before the split.
-
-`evaluation_start` alone restricts scoring, not training.
-
-During final evaluation the gate is replayed from warm-up through the tuning prefix and continues causal updates on held-out targets with locked hyperparameters.
-
-Incomplete targets are excluded from scoring and gate updates; the expert bank uses its existing forward-filled inputs.
-
-The real-data gate runner supports three predefined initialization seeds:
-
-```python
-REAL_SEEDS = (685, 686, 687)
-```
-
-Both ETTh1 and Sunspots use these seeds.
-
-All three seeds share:
-
-- The same chronological data trajectory.
-- The same expert forecasts.
-- The same development/holdout boundary.
-- The same scoring and observation masks.
-- The same selected hyperparameters.
-- The same architecture and feature configuration.
-- The same causal online update procedure.
-
-Only the initialization seed changes for the learned residual gate.
-
-The mathematical baselines are deterministic and are expected to produce identical results across the three seeds.
-
-The seed-based standard deviation measures initialization variability on the same real-data trajectory, not variability across independent datasets.
-
-### Gate ablations and tuning
-
-| Experiment | Configuration |
-| --- | --- |
-| Learning ladder | Hedge, fixed-share, learnable eta/alpha, residual MLP, plain MLP |
-| Feature modes | `last_error`, `window`, `window_ewma`, `recent_x`, `logdet_sigma` |
-| Learning rate | 0.0001, 0.0003, 0.001 |
-| Weight decay | 0, 0.01, 0.1, 0.3 |
-| Sparse gate | Top-3 (or fewer if L < 3) |
-| Backbone eta grid | 0.01, 0.05, 0.1, 0.3, 1.0 |
-| Backbone alpha grid | 0, 0.001, 0.005, 0.01, 0.05 |
-| Replay | Not used |
-
-Residual feature comparisons retain centered backbone logits.
-
-Recent observations and stabilized centered log determinants are separate additions to the window+EWMA features, using only pre-target information.
-
-The plain MLP excludes backbone features and logits.
-
-The learnable backbone uses positive eta (softplus), alpha in (0,1) (sigmoid), Adam at 0.001 and gradient clipping at 1; it differentiates through one transition, not the full history.
-
-Sparse gating masks all but the top-k logits before softmax. Only k=3 was evaluated in the main sparse comparison.
-
-Run from the repository root after generating Jenny's cached expert forecasts (see Reproduce below):
+Run the complete ablation experiment:
 
 ```bash
-python -m unittest discover -s tests -v
-
-python -m experiments.gate_ablations --max-steps 200
-
 python -m experiments.gate_ablations --all
+```
 
-python -m experiments.tune_gates --mode real
+For a shorter verification run:
 
+```bash
+python -m experiments.gate_ablations --max-steps 200
+```
+
+The complete experiment evaluates 17 configurations across 21 synthetic streams, producing 357 model runs.
+
+Architecture comparisons:
+
+| Architecture | Description |
+|---|---|
+| Hedge | Exponential weighting without fixed sharing |
+| Fixed-share | Mathematical backbone |
+| Learnable backbone | Online learning of eta and alpha |
+| Residual MLP | Neural correction to backbone logits |
+| Plain MLP | Neural gating without backbone information |
+| Sparse residual | Top-3 residual gating |
+
+Feature comparisons:
+
+| Feature Mode | Description |
+|---|---|
+| `last_error` | Most recent centered log-errors |
+| `window` | Previous K centered log-error vectors |
+| `window_ewma` | Historical error window and EWMA statistics |
+| `recent_x` | Window, EWMA and recent observations |
+| `logdet_sigma` | Window, EWMA and expert covariance features |
+
+All residual feature configurations retain the mathematical backbone logits.
+
+Optimizer ablations:
+
+- Learning rates: 0.0001, 0.0003, 0.001.
+- Weight decay: 0, 0.01, 0.1, 0.3.
+
+Learning rate and weight decay are varied separately in the default-setting ablations.
+
+Results:
+
+- [Individual ablation results](results/gates/ablation_results.csv)
+- [Ablation summary](results/gates/ablation_summary.csv)
+- [Results by setting](results/gates/ablation_by_setting.csv)
+
+### 2.5 Hyperparameter Tuning
+
+Run synthetic and real-data hyperparameter tuning:
+
+```bash
 python -m experiments.tune_gates --mode synthetic
-
-python -m experiments.evaluate_tuned_gates \
-    --mode synthetic \
-    --max-steps 200
-
-python -m experiments.evaluate_tuned_gates \
-    --mode synthetic
+python -m experiments.tune_gates --mode real
 ```
 
-Tuning first selects Hedge and positive-share fixed-share separately from 25 combinations, then selects the residual optimizer from 12 combinations using the best positive-share backbone.
+Search space:
 
-The original synthetic gate search used seed 685 separately for each setting at λ = 0.99. The three previously examined seeds (685–687) serve as development data. We then selected λ per setting on those streams and tested the frozen choices on new streams (688–690). [Synthetic tuning protocol and results](results/evaluation/README.md#synthetic-forgetting-factor)
+| Parameter | Candidates |
+|---|---|
+| Backbone learning rate | 0.01, 0.05, 0.1, 0.3, 1.0 |
+| Sharing coefficient | 0, 0.001, 0.005, 0.01, 0.05 |
+| Residual learning rate | 0.0001, 0.0003, 0.001 |
+| Weight decay | 0, 0.01, 0.1, 0.3 |
 
-Real tuning uses only the first 20% of each stream.
+Hedge and fixed-share parameters are selected separately from 25 backbone configurations. The residual optimizer is subsequently selected from 12 learning-rate and weight-decay combinations using the selected fixed-share backbone.
 
-Selected settings are saved in:
+Synthetic tuning uses seed 685 for each of the seven settings at forgetting factor 0.99. Real-data tuning uses only the first 20% of each chronological trajectory.
+
+The selected configurations are saved in:
+
+- [Synthetic hyperparameters](results/gates/selected_synthetic_hyperparameters.json)
+- [Real-data hyperparameters](results/gates/selected_real_hyperparameters.json)
+
+These files can be reused to reproduce the evaluation without repeating the hyperparameter search.
+
+### 2.6 Synthetic Gate Evaluation
+
+Run the original locked synthetic evaluation:
+
+```bash
+python -m experiments.evaluate_tuned_gates --mode synthetic
+```
+
+This evaluates uniform, Hedge, fixed-share and residual gating using the selected hyperparameters across seven synthetic settings and three development seeds.
+
+Results:
+
+- [Individual synthetic results](results/gates/tuned_synthetic_results.csv)
+- [Synthetic summary](results/gates/tuned_synthetic_summary.csv)
+
+Prediction archives:
 
 ```text
-results/gates/selected_real_hyperparameters.json
-results/gates/selected_synthetic_hyperparameters.json
+outputs/tuned_gates/synthetic/<setting>/seed_<seed>/predictions.npz
 ```
 
-Do not retune after inspecting held-out results.
+The original synthetic evaluation uses forgetting factor 0.99 and seeds 685–687.
 
-| Real dataset | Fixed-share eta | alpha | Residual lr | weight decay |
-| --- | ---: | ---: | ---: | ---: |
-| ETTh1 | .05 | .05 | .001 | .3 |
-| Sunspots | .3 | .001 | .001 | 0 |
+For forgetting-factor selection and fresh synthetic confirmation using seeds 688–690, see Section 3 and the [integrated evaluation README](results/evaluation/README.md).
 
-The Hedge hyperparameters are selected separately and are also stored in the frozen JSON configuration.
+### 2.7 Real-Data Development Evaluation
 
-### Three-seed real-data evaluation
+Run the development-only evaluation:
 
-The updated gate runner supports seeds 685, 686 and 687 for both ETTh1 and Sunspots.
-
-It automatically evaluates four gate configurations:
-
-- Uniform.
-- Hedge.
-- Fixed-share (Algorithm 1).
-- Residual MLP.
-
-This produces 24 model runs:
-
-```text
-2 datasets x 3 seeds x 4 models = 24 runs
+```bash
+python -m experiments.evaluate_tuned_gates --mode real --development-only
 ```
 
-All runs reuse the previously selected hyperparameters.
-
-The runner validates the development split and expert configuration against the saved tuning configuration before evaluation.
-
-#### Development-only smoke test
-
-Use the following command to test the runner without evaluating held-out targets:
+For a shorter verification run:
 
 ```bash
 python -m experiments.evaluate_tuned_gates \
@@ -381,668 +287,140 @@ python -m experiments.evaluate_tuned_gates \
     --max-steps 100
 ```
 
-The smoke test processes at most 100 post-warm-up targets for each dataset and seed, strictly within the development prefix.
+The development-only mode restricts processing to the development prefix.
 
-To evaluate the entire development prefix without entering the holdout:
+| Dataset | Development Split Index | Forgetting Factor |
+|---|---:|---:|
+| ETTh1 | 3484 | 0.98 |
+| Sunspots | 666 | 0.995 |
 
-```bash
-python -m experiments.evaluate_tuned_gates \
-    --mode real \
-    --development-only
-```
+Both datasets use initialization seeds 685, 686 and 687.
 
-Development outputs are stored separately from final held-out outputs.
-
-The smoke test writes:
+Development prediction archives are stored in:
 
 ```text
-outputs/tuned_gates/real_development/smoke_test/
-├── etth1/
-│   ├── seed_685/predictions.npz
-│   ├── seed_686/predictions.npz
-│   └── seed_687/predictions.npz
-└── sunspots/
-    ├── seed_685/predictions.npz
-    ├── seed_686/predictions.npz
-    └── seed_687/predictions.npz
+outputs/tuned_gates/real_development/
 ```
 
-The corresponding CSV files are:
+These outputs are development diagnostics and are not the final held-out results.
+
+The final joint real-data evaluation is documented in Section 3.
+
+### 2.8 Gate Results and Prediction Archives
+
+Gate experiment results are stored in:
 
 ```text
-results/gates/tuned_real_results_development_smoke_test.csv
-results/gates/tuned_real_summary_development_smoke_test.csv
+results/gates/
+├── ablation_results.csv
+├── ablation_summary.csv
+├── ablation_by_setting.csv
+├── selected_synthetic_hyperparameters.json
+├── selected_real_hyperparameters.json
+├── tuned_synthetic_results.csv
+└── tuned_synthetic_summary.csv
 ```
 
-These are development diagnostics, not final report results.
+Prediction archives contain:
 
-#### Development boundary verification
+- Standardized and raw predictions.
+- Expert mixture weights.
+- Per-target prediction losses.
+- Original chronological target indices.
+- Observation and scoring masks.
+- Frozen normalization statistics.
 
-After running the smoke test, verify that all saved target indices remain strictly before the holdout split:
+The scoring mask must be applied when computing evaluation metrics from the saved predictions.
+
+## 3. Integrated Evaluation
+
+Detailed evaluation documentation is available in the [integrated evaluation README](results/evaluation/README.md).
+
+### 3.1 RLS Baseline
+
+<!-- Kurt: Add RLS implementation, configuration and reproduction instructions here. -->
+
+### 3.2 Evaluation Metrics and Baseline Comparisons
+
+<!-- Kurt: Add evaluation metrics, hindsight comparators and comparison protocols here. -->
+
+### 3.3 Final Joint Real-Data Evaluation
+
+The final three-seed real-data evaluation is implemented in:
+
+```text
+experiments/evaluation/joint_real.py
+```
+
+Final results and prediction archives:
+
+```text
+results/evaluation/joint-real/
+```
+
+<!-- Kurt: Add the final joint evaluation commands and chronological evaluation protocol here. -->
+
+### 3.4 Forgetting-Factor Selection and Fresh Synthetic Confirmation
+
+The fresh synthetic confirmation uses seeds 688–690, with forgetting factors selected using development seeds 685–687.
+
+Results:
+
+```text
+results/evaluation/synthetic-lambda/
+```
+
+<!-- Kurt: Add forgetting-factor selection and fresh confirmation reproduction commands here. -->
+
+### 3.5 Sensitivity Experiments
+
+<!-- Kurt: Add expert-count, forgetting-factor and history-length sensitivity experiments here. -->
+
+### 3.6 Non-AR Expert Experiments
+
+<!-- Kurt: Add non-AR expert implementation and reproduction instructions here. -->
+
+### 3.7 Reproducing Tables and Figures
+
+Regenerate the main evaluation tables and overview figures from archived predictions:
 
 ```bash
-python - <<'PY'
-import json
-from pathlib import Path
-import numpy as np
-
-config = json.loads(
-    Path(
-        "results/gates/selected_real_hyperparameters.json"
-    ).read_text()
-)
-
-root = Path(
-    "outputs/tuned_gates/real_development/smoke_test"
-)
-
-for dataset in ("etth1", "sunspots"):
-
-    split = config[dataset]["split_index"]
-
-    for seed in (685, 686, 687):
-
-        path = (
-            root
-            / dataset
-            / f"seed_{seed}"
-            / "predictions.npz"
-        )
-
-        with np.load(path) as data:
-
-            assert data["target_indices"].max() < split
-            assert int(data["seed"]) == seed
-
-            print(
-                f"PASS: {dataset}, seed={seed}"
-            )
-
-print(
-    "All six runs stayed within the development prefix."
-)
-PY
-```
-
-All six boundary checks passed during development testing.
-
-#### Final real-data evaluation
-
-We initialized the AR experts, RLS and three residual gates from scratch with the frozen development settings. The joint runner made predictions for 685, 686 and 687 before revealing each target, using one chronological loop per dataset. The team had previously reviewed a separate seed-685 evaluation on these holdouts. The restart measures sensitivity across initializations on those same series. [Run protocol and archived results](results/evaluation/README.md)
-
-The residual gate scored 8.40858 ± 0.00253 on ETTh1, a 1.17% reduction in standardized vector MSE relative to fixed-share. On monthly sunspots, uniform averaging led at 0.36762. The residual scored 0.37019 ± 0.00022, 0.20% above fixed-share. The standard deviation measures variability across gate initializations.
-
-Rebuild the tables and figures from saved predictions with the project environment active.
-
-```sh
 OUT="$(mktemp -d)"
+
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+
 python -m experiments.evaluation.score --repo . --output "$OUT"
 python -m experiments.evaluation.overview "$OUT"
 ```
 
-### Locked evaluation output files
+<!-- Kurt: Add remaining visualization, diagnostic and evaluation commands here. -->
 
-Synthetic predictions are in `outputs/tuned_gates/synthetic/<setting>/seed_<seed>/predictions.npz`. The current real-data archive is under `results/evaluation/joint-real/` and uses these relative paths.
+## 4. Results and Output Locations
 
-```text
-evaluation_manifest.json
-outputs/experts_fpe/real/<dataset>/forecasts.npz
-outputs/tuned_gates/real/<dataset>/seed_<seed>/predictions.npz
-results/gates/selected_real_hyperparameters.json
-results/gates/tuned_real_results.csv
-results/gates/tuned_real_summary.csv
-```
+| Location | Contents |
+|---|---|
+| `data/generated/` | Generated synthetic datasets |
+| `outputs/experts_fpe/` | Expert forecasts and FPE predictions |
+| `outputs/tuned_gates/` | Gate predictions, weights and losses |
+| `results/gates/` | Gate ablations, tuning and synthetic evaluation |
+| `results/evaluation/` | Integrated comparison metrics and figures |
+| `results/evaluation/joint-real/` | Final real-data evaluation |
+| `results/evaluation/synthetic-lambda/` | Forgetting-factor selection and fresh confirmation |
 
-The original seed-685 exports stay in `outputs/tuned_gates/real/<dataset>/predictions.npz`. The shared scorer defaults to the current joint archive.
+## 5. Unit Tests
 
-### Prediction archive contents
-
-Each `predictions.npz` contains:
-
-| Field | Description |
-| --- | --- |
-| `seed` | Initialization seed. |
-| `target_indices` | Original chronological target indices. |
-| `scoring_mask` | Boolean mask for valid evaluation targets. |
-| `observed_mask` | Per-channel observation mask. |
-| `targets_standardized` | Standardized targets. |
-| `targets_raw` | Raw-unit targets. |
-| `normalization_mean` | Frozen warm-up normalization mean. |
-| `normalization_scale` | Frozen warm-up normalization scale. |
-| `<model>_predictions_standardized` | Standardized predictions. |
-| `<model>_predictions_raw` | Raw-unit predictions. |
-| `<model>_weights` | Pre-target expert mixture weights. |
-| `<model>_losses_standardized` | Per-target standardized squared vector losses. |
-| `<model>_losses_raw` | Per-target raw squared vector losses. |
-
-The model names are:
-
-```text
-uniform
-hedge
-fixed_share
-residual
-```
-
-Predictions have shape `(T,n)`, weights have shape `(T,L)`, and losses have shape `(T,)`.
-
-Use the scoring mask for every reported metric.
-
-The prediction archive includes the processed chronological stream, including the development prefix during final evaluation. Only entries selected by `scoring_mask` contribute to held-out metrics.
-
-### Loading predictions for shared evaluation
-
-Example:
-
-```python
-from pathlib import Path
-import numpy as np
-
-root = Path("results/evaluation/joint-real/outputs/tuned_gates/real")
-
-for dataset in ("etth1", "sunspots"):
-
-    for seed in (685, 686, 687):
-
-        path = (
-            root
-            / dataset
-            / f"seed_{seed}"
-            / "predictions.npz"
-        )
-
-        with np.load(path) as data:
-
-            mask = data["scoring_mask"]
-
-            indices = data["target_indices"][mask]
-
-            residual_loss = (
-                data["residual_losses_standardized"][mask]
-            )
-
-            fixed_share_loss = (
-                data["fixed_share_losses_standardized"][mask]
-            )
-
-            residual_weights = (
-                data["residual_weights"][mask]
-            )
-
-            print(
-                dataset,
-                seed,
-                residual_loss.mean(),
-                fixed_share_loss.mean(),
-            )
-```
-
-The older `evaluate_saved_forecasts` interface remains available for frozen-residual/FPE checks.
-
-The shared evaluation scores RLS and the three hindsight comparators, and includes a separate non-AR expert experiment.
-
-See the [shared evaluation instructions](results/evaluation/README.md) for integration and figure generation.
-
-### Three-seed result summary
-
-The updated real-data summary contains the following columns:
-
-```text
-dataset
-model
-num_seeds
-seeds
-mse_standardized_mean
-mse_standardized_std
-mse_raw_mean
-mse_raw_std
-improvement_pct_mean
-improvement_pct_std
-scored_steps_per_seed
-```
-
-Sample standard deviation is computed using `ddof=1`.
-
-Improvement is measured relative to the tuned fixed-share baseline:
-
-```text
-Improvement (%) =
-100 * (MSE_fixed_share - MSE_model) / MSE_fixed_share
-```
-
-Positive values indicate lower loss than fixed-share.
-
-For deterministic methods, standard deviation across initialization seeds is expected to be zero.
-
-The joint run manifest records status, seeds, dataset hashes, channel and target counts, FPE fallback counts and prior access to the holdouts. The frozen settings are stored alongside the results. The runner reserves a fresh directory and marks the run complete after exporting all results.
-
-### Gate results and verification
-
-The latest repository verification passed all 103 unit tests, including the 11 gate-ablation tests.
-
-Completed gate experiments:
-
-| Experiment | Model runs |
-| --- | ---: |
-| Synthetic ablations | 357 |
-| Real-prefix tuning | 74 |
-| Synthetic tuning | 259 |
-| Locked synthetic evaluation | 84 |
-| Three-seed real development smoke test | 24 |
-
-The updated three-seed runner successfully generated six separate prediction archives and both individual and aggregate result CSV files.
-
-All six development boundary checks passed.
-
-Default-setting ablations are not tuned comparisons.
-
-| Gate ablation (default settings) | Mean improvement vs fixed-share (%) | Wins / 21 |
-| --- | ---: | ---: |
-| Residual, last error | .642 | 21 |
-| Residual, window | .618 | 20 |
-| Residual, window + EWMA | .628 | 20 |
-| Residual, recent X | .648 | 20 |
-| Residual, log-det covariance | .636 | 20 |
-| Sparse top-3 | .630 | 20 |
-| Plain MLP | .366 | 14 |
-| Learnable backbone | .191 | 19 |
-| Hedge | -.093 | 9 |
-
-Original locked synthetic results (standardized squared vector loss, mean +/- sample SD across three seeds). The [CPU reproduction](results/evaluation/group_metrics.csv) includes all nine methods and minor floating-point differences.
-
-| Setting | Uniform | Hedge | Fixed-share | Residual |
-| --- | --- | --- | --- | --- |
-| Drifting n=1 | .361090 +/- .103005 | .359123 +/- .099408 | .354150 +/- .095861 | .354048 +/- .095805 |
-| Stationary n=1 | .652245 +/- .205523 | .642558 +/- .206490 | .643486 +/- .207043 | .642763 +/- .206553 |
-| Stationary n=3 | 1.047763 +/- .361290 | 1.024168 +/- .364427 | 1.022886 +/- .363619 | 1.020876 +/- .365113 |
-| Switching n=1 T=2000 | .546443 +/- .364083 | .539574 +/- .364409 | .535702 +/- .360269 | .535542 +/- .360201 |
-| Switching n=1 T=500 | .673894 +/- .439629 | .665481 +/- .434640 | .653970 +/- .431701 | .653924 +/- .431473 |
-| Switching n=3 T=2000 | 1.262916 +/- .459547 | 1.238143 +/- .446477 | 1.228891 +/- .441573 | 1.227710 +/- .442572 |
-| Switching n=3 T=500 | 1.461553 +/- .572714 | 1.441344 +/- .558475 | 1.432979 +/- .551809 | 1.431542 +/- .552964 |
-
-At λ = 0.99, the residual beat tuned fixed-share on 19 of 21 development streams and had the lowest mean among these four gates in six of seven settings.
-
-On fresh streams (688–690), tuning λ lowered residual MSE in four settings, raised it in one and kept λ = 0.99 in two. The residual beat fixed-share on 17 of 21 streams at the selected λ. [Paired comparison](results/evaluation/synthetic-lambda/paired_comparison.png)
-
-**Limitations.** Three runs per setting give limited evidence. The real-data holdouts had already been evaluated at seed 685, so the joint restart measures initialization sensitivity on previously seen series. ETTh1’s FPE baseline reused its previous order on 58.95% of scored hours. [Methodological details](results/evaluation/README.md#methodological-limitations)
-
-Gains are small; significance is not established.
-
-Hedge has the lowest mean in stationary n=1.
-
-ETTh1 expert stale/fallback diagnostics must be considered in interpreting results.
-
-The [integrated evaluation and figures](results/evaluation/README.md) cover all 21 synthetic streams and both real datasets across three gate initializations.
-
-### Three-seed development smoke test results
-
-The following results are based on the first 100 post-warm-up development targets for each dataset and seed.
-
-They are included only to verify the functionality of the updated runner.
-
-| Model | ETTh1 mean +/- SD | Sunspots mean +/- SD |
-| --- | --- | --- |
-| Uniform | 15.173222 +/- .000000 | .269222 +/- .000000 |
-| Hedge | 4.437727 +/- .000000 | .263580 +/- .000000 |
-| Fixed-share | 5.172659 +/- .000000 | .265627 +/- .000000 |
-| Residual MLP | 4.800061 +/- .005998 | .265481 +/- .000038 |
-
-The residual gate produces different predictions across initialization seeds, while the deterministic baselines produce identical metrics.
-
-The residual improves upon fixed-share in all six smoke test dataset-seed combinations. Hedge has the lowest loss among the four tested methods in these short development runs.
-
-These smoke test results must not be presented as final held-out performance.
-
-### Regenerate the locked synthetic summary
-
-Regenerate the locked synthetic summary table without refitting:
+Run the complete test suite:
 
 ```bash
-python - <<'PYCODE'
-import csv
-from collections import defaultdict
-import numpy as np
-
-with open(
-    "results/gates/tuned_synthetic_results.csv"
-) as f:
-    rows = list(csv.DictReader(f))
-
-groups = defaultdict(list)
-
-for r in rows:
-
-    setting = r["dataset"].rsplit("/", 1)[0]
-
-    groups[
-        (setting, r["model"])
-    ].append(
-        float(r["mse_standardized"])
-    )
-
-with open(
-    "results/gates/tuned_synthetic_summary.csv",
-    "w",
-    newline=""
-) as f:
-
-    w = csv.writer(f)
-
-    w.writerow([
-        "setting",
-        "model",
-        "mean_mse",
-        "std_mse",
-        "num_seeds",
-    ])
-
-    for (setting, model), v in sorted(groups.items()):
-
-        w.writerow([
-            setting,
-            model,
-            np.mean(v),
-            np.std(v, ddof=1),
-            len(v),
-        ])
-PYCODE
-```
-
-### Gate handoff status
-
-Completed:
-
-- Algorithm 1 fixed-share backbone.
-- Hedge and uniform baselines.
-- Residual MLP architecture and online training.
-- Causal warm-up history.
-- Frozen residual equivalence checks.
-- Five feature configurations.
-- Learnable eta/alpha backbone.
-- Plain MLP gate.
-- Sparse top-3 gate.
-- Synthetic gate ablations.
-- Synthetic hyperparameter tuning.
-- Real-prefix hyperparameter tuning.
-- Locked synthetic evaluation across three seeds.
-- Three-seed real-data runner.
-- Separate real-data prediction archives.
-- Automatic mean and standard deviation summaries.
-- Development-only testing.
-- Holdout boundary verification.
-- Held-out rerun protection.
-- All 103 repository unit tests.
-
-The three-seed evaluation, plots and comparison tables are available for report integration. [All method means and standard deviations](results/evaluation/group_metrics.csv)
-
-No additional hyperparameter tuning should be performed after inspecting held-out results.
-
-## Reproduce
-
-Run from the repository root after installing requirements.txt:
-
-~~~powershell
 python -m unittest discover -s tests -v
-python -m unittest discover -s tests -p test_multichannel.py -v
-python -m unittest discover -s tests -k LevinsonTests -v
-python -m data.real --download
-python -m experiments.experts_fpe synthetic --variants
-python -m experiments.experts_fpe real
-python -m experiments.experts_fpe aggregate
-python -m experiments.experts_fpe plots
-~~~
-
-Downloads occur only when a cache is absent. Cache hits verify SHA-256 and use no network.
-
-Existing run summaries skip completed experiments.
-
-To independently recompute into a separate destination, append `--output outputs/reproduction` to the synthetic, real, aggregate and plots commands.
-
-A reproduction is an audit of frozen settings, not a new opportunity to tune held-out data.
-
-The plots command reads saved forecasts and redraws every new PDF without refitting or examining real targets to choose settings.
-
-It creates expert_fpe.pdf for all 23 main streams; stationary coefficient_paths.pdf, coefficients_by_order.pdf, covariance_paths.pdf and covariance_by_order.pdf for n=1,3 and all three seeds; and comparisons.pdf.
-
-Coefficient figures compare raw-unit estimates with generating coefficients.
-
-Covariance entries and trace(Sigma)/n summaries are labeled. Temporal SD describes fluctuations, not confidence intervals.
-
-Original data-overview figures:
-
-```bash
-python -m experiments.generate_synthetic
 ```
 
-This recreates the original seeded datasets.
-
-Original scalar diagnostics:
+Run individual gate test suites:
 
 ```bash
-python -m experiments.stationary
+python -m unittest discover -s tests -p "test_backbone.py" -v
+python -m unittest discover -s tests -p "test_gate.py" -v
+python -m unittest discover -s tests -p "test_warmup.py" -v
+python -m unittest discover -s tests -p "test_ablations.py" -v
 ```
-
-This now reads saved observations.
-
-These reproduce all PDFs under `outputs/synthetic_data` and `outputs/stationary`, respectively.
-
-## Teammate contract
-
-~~~python
-from experts import ExpertConfig, OnlineARExperts
-
-bank = OnlineARExperts(
-    ExpertConfig()
-).initialize(values[:40])
-
-forecasts_z = bank.predict()               
-# (L,n), before target arrives
-
-before = bank.snapshot()                  
-# copied pre-target state
-
-target_z = bank.standardize(values[40])    
-# score saved forecasts
-
-bank.update(values[40])                   
-# refit for the next target
-~~~
-
-Inputs are raw observations (M,n); initialization consumes exactly 5L rows.
-
-Warm-up per-channel mean and population SD are frozen; constant channels use scale 1.
-
-No generating coefficients enter the forecasting loop.
-
-Legacy scalar coefficients/covariances retain their old shapes; explicitly named coefficient arrays use (order,lag,output,input).
-
-`forecasts.npz` contains pre-target expert forecasts (time,L,n), error covariances (time,L,n,n), targets, FPE forecasts/orders/log-scores/fallback flags, fresh/stale diagnostics, observed/scoring masks, target indices and normalization.
-
-Raw and standardized fields are named explicitly.
-
-Coefficient paths are saved every 10 targets (n<=3), or 25 (ETT), with their own target indices; covariances/forecasts are saved every target.
-
-Load with `numpy.load(...)`, without pickle.
-
-Loss is squared Euclidean error summed across channels; divide by n for per-channel MSE.
-
-Gate/comparison owners should use standardized forecasts/targets consistently.
-
-For x=mu+D z, A_raw[k]=D A_z[k] D^-1, Sigma_raw=D Sigma_z D, and the raw intercept is mu-sum(A_raw[k])mu.
-
-Thus multichannel standardized coefficients cannot be compared directly with raw generating matrices.
-
-## Recursion and verification
-
-Use R[k]=E[z_t z_(t-k)^T] and newest-first lag vectors.
-
-In the dense check, block T[i,j] is R[j-i] for j>=i and R[i-j]^T otherwise; solve A T=[R[1] ... R[p]] independently with numpy.linalg.solve.
-
-At order p, the forward/backward recursion uses preceding coefficients A,B and error covariances F,G:
-
-- Delta=R[p]-sum_j A[j] R[p-j], for j=1..p-1.
-- Kf=Delta G^-1; Kb=Delta^T F^-1.
-- Anew[j]=A[j]-Kf B[p-j]; Bnew[j]=B[j]-Kb A[p-j]; append Kf,Kb.
-- Fnew=F-Kf Delta^T; Gnew=G-Kb Delta.
-
-All updates use unchanged preceding-order arrays.
-
-This is one O(L^2 n^3) order recursion, not repeated block fitting.
-
-Regularize only a working copy: R[0]+=epsilon*trace(R[0])/n I, epsilon=1e-6.
-
-Both updated covariances must be positive definite above 1e-12; the largest singular value of Cholesky-whitened Delta must be below 1-1e-10.
-
-Whitening gives the assignment's normalized singular values; raw Kf norm may exceed one.
-
-A failed order and every higher order retain their previous estimates, with stale counters.
-
-Never-successful orders start at zero coefficients and identity covariance.
-
-Tests obtain deterministic population covariances from an independent companion Lyapunov equation, check scalar reduction, nonsymmetric lag covariances, cross-channel lag orientation, seven channels, valid raw reflections above one, failure retention, copied snapshots and causality.
-
-Every fresh order at every main-run pre-target state is also checked against the independent dense solve.
-
-Inspected derivation: [Scherrer and Funovits, RLDM technical notes, Durbin-Levinson-Whittle section](https://berndfunovits.com/RLDM/articles/b_RLDM_technicaldetails.html).
-
-Also inspected: [Barnett/Seth MVGC solver documentation](https://users.sussex.ac.uk/~lionelb/MVGC/html/autocov_to_var.html).
-
-Original Whittle (1963) and Akaike (1969) full texts were inaccessible in this session; Wiggins-Robinson (1965) was not accessed.
-
-FPE follows the assignment's explicit formula.
-
-**Human multichannel derivation/code review remains PENDING.**
-
-## FPE and experimental protocol
-
-FPE(p)=det(Sigma_p)*((Neff+p*n+1)/(Neff-p*n-1))^n, Neff=1/(1-lambda).
-
-Evaluate in log space.
-
-Exclude stale, asymmetric, nonfinite, non-PD covariances and nonpositive denominators (including roundoff-zero).
-
-Ties choose the smallest order.
-
-If all are excluded, retain the previous selected order (initially 1), flag fallback, and forecast with its retained coefficients.
-
-The original expert study used all 21 existing 10,000-row synthetic streams (685–687) at L = 8 and λ = 0.99.
-
-L=4,8,12 and lambda=.98,.99,.995 are compared on stationary and T=500 data for n=1,3.
-
-L and lambda vary separately; no gate ablations in the expert-only experiments.
-
-Each L uses its required 5L warm-up.
-
-Comparisons use common targets 60..9999 and raw loss, with sample SD across three seeds; aggregate removes the short earlier prefix by deterministic replay.
-
-Main metrics retain the assignment's full post-warm-up interval.
-
-For each real series, select lambda from the same three-value grid using only first-20% prequential standardized FPE loss; write frozen_protocol.json before the full pass.
-
-L=8 stays fixed.
-
-The expert evaluation processes the remaining 80% once with ongoing causal updates.
-
-Held-out metrics are separate from descriptive full-stream metrics.
-
-The expert forecasts and FPE choices are deterministic for the frozen real streams.
-
-The learned residual can change across gate initializations.
-
-The updated gate runner supports seeds 685, 686 and 687 while retaining the frozen expert forecasts and hyperparameters.
-
-Use the [joint archive](results/evaluation/joint-real/evaluation_manifest.json) to reproduce real evaluation metrics from the completed run.
-
-ETTh1: [ETDataset, Zhou et al., Informer (AAAI 2021)](https://github.com/zhouhaoyi/ETDataset), all seven numeric columns in source order; date is excluded from model inputs.
-
-Hourly timestamps are timezone-naive source labels.
-
-Sunspots: [WDC-SILSO, Royal Observatory of Belgium, Brussels](https://www.sidc.be/SILSO/datafiles), monthly V2.0 column 4, [DOI](https://doi.org/10.24414/qnza-ac80), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
-
-Monthly timestamps label the first of the month.
-
-These are frozen historical vintages, not an as-published historical-vintage backtest.
-
-Both loaders reject duplicate/out-of-order timestamps, insert missing grid rows, and forward-fill each channel; leading missing cells use zero.
-
-Incomplete targets are excluded from losses.
-
-SILSO -1 is missing. Its documented future-interpolated February 1824 is also masked and past-filled.
-
-Cached source bytes remain unmodified; manifests record URLs, retrieval times, version/credit and hashes.
-
-## Observed results
-
-All 43 expert/data correctness checks passed in the original expert verification.
-
-The latest full repository test suite passed all 103 tests.
-
-At L=8 and lambda=.99, stationary FPE raw loss was 1.04270 +/- 0.01826 for n=1 and 3.34593 +/- 0.13200 for n=3 (three-seed mean +/- sample SD; vector loss sums channels).
-
-Population tests recover exact coefficients and the AR(4) covariance plateau; finite-stream estimates fluctuate under fixed forgetting, and additional orders can lower fitted covariance while worsening prediction.
-
-Held-out standardized FPE loss was 9.83540 on ETTh1 (lambda=.98, n=7) and .37224 on sunspots (lambda=.995, n=1).
-
-ETTh1 used the explicitly flagged FPE fallback on 8,215 of 13,936 held-out targets; sunspots used it on none of 2,667 observed held-out targets.
-
-These ETTh1 results include retained fits and must be interpreted with the guard/stale diagnostics.
-
-Human multichannel review remains pending.
-
-## Files
-
-- `data/synthetic.py`: Original seeded generators; observations and truth are separate.
-- `data/real.py`: Causal parsing, cached downloads and source verification.
-- `experts/scalar.py`: Scalar Levinson-Durbin and independent direct solve.
-- `experts/multichannel.py`: Forward/backward Whittle recursion and block direct solve.
-- `experts/online.py`: Causal normalized scalar/vector expert bank and copied handoff.
-- `experts/fpe.py`: Guarded log-FPE order selection with explicit fallback.
-- `experiments/experts_fpe.py`: Saved-data runs, tuning freeze, verification and PDF figures.
-- `experiments/stationary.py`: Original scalar diagnostics, reading saved data.
-- `experiments/generate_synthetic.py`: Original synthetic datasets/data-overview figures.
-- `experiments/gate_example.py`: Forecast/score/update hooks for Tasnuba.
-- `gates/backbone.py`: Algorithm 1 and Hedge.
-- `gates/features.py`: Historical error and backbone features.
-- `gates/residual_mlp.py`: Residual neural gate.
-- `gates/online_gate.py`: Causal online gate updates.
-- `gates/warmup.py`: Causal warm-up error history.
-- `gates/ablation_features.py`: Configurable feature modes.
-- `gates/ablation_gate.py`: Configurable online gate architectures.
-- `gates/learnable_backbone.py`: Online learning of eta and alpha.
-- `gates/plain_mlp.py`: Standalone MLP gate.
-- `gates/sparse_gate.py`: Sparse top-k residual gate.
-- `gates/evaluation.py`: Shared forecast evaluation interface.
-- `experiments/gate_ablations.py`: Gate architecture, feature and optimizer ablations.
-- `experiments/tune_gates.py`: Development-only hyperparameter selection.
-- `experiments/evaluate_tuned_gates.py` builds the tuned gates and exports predictions.
-- `experiments/evaluation/joint_real.py` runs the shared chronological evaluation with three fresh gate initializations.
-- `experiments/evaluation/score.py` scores all nine methods using archived forecasts.
-- `tests/test_pipeline.py` and `tests/test_synthetic.py`: Original scalar/data checks.
-- `tests/test_multichannel.py`: Independent population, matrix and online checks.
-- `tests/test_fpe_real.py`: FPE boundaries, missing cells, timestamp/cache checks.
-- `tests/test_experiments.py`: Saved handoff causality and FPE alignment.
-- `tests/test_backbone.py`: Fixed-share and Hedge correctness.
-- `tests/test_gate.py`: Neural gate and online training correctness.
-- `tests/test_warmup.py`: Causal warm-up verification.
-- `tests/test_ablations.py`: Gate ablation verification.
-- `outputs/experts_fpe`: Main forecasts, variant summaries, PDFs, aggregate and verification.
-- `outputs/tuned_gates`: Locked gate predictions and evaluation manifests.
-- `results/gates`: Gate ablations, tuning configurations, evaluation results and summaries.
-- `results/evaluation`: Shared evaluation results and reproduction instructions.
-
-## Repository hygiene
-
-Development smoke test outputs are temporary diagnostics and should not be committed as final experiment results.
-
-When submitting changes to the gate runner, stage only the intended source code and documentation.
-
-Do not accidentally commit:
-
-- `.DS_Store`
-- Local virtual environments.
-- Python cache files.
-- Temporary smoke test CSV files.
-- Temporary development prediction archives.
-- Duplicate generated experiment outputs.
-
-Preserve existing tracked experiment artifacts required for the shared evaluation.
