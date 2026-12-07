@@ -2,29 +2,32 @@
 
 **Tasnuba Islam, Kurt Ma, and Jenny Chan**
 
+Department of Electrical and Computer Engineering  
 Duke University  
 ECE 685D: Introduction to Deep Learning | Fall 2026
 
 ## Overview
 
-This project investigates online time-series forecasting by combining autoregressive (AR) experts of different orders. We extend a mathematical fixed-share backbone with a residual neural gate that learns to adapt expert weights using historical prediction errors.
+This repository contains the implementation and experimental evaluation of an online mixture of autoregressive (AR) experts. We investigate whether a residual neural gate can improve upon a fixed-share weighting algorithm by learning from historical expert prediction errors.
 
-The framework is evaluated on stationary, switching and drifting synthetic time series, along with two real-world datasets: ETTh1 and Sunspots.
+The framework is evaluated on stationary, regime-switching, and drifting synthetic time series, as well as two real-world datasets: ETTh1 and Sunspots.
 
 ## Contributors
 
-- **Tasnuba Islam:** Fixed-share backbone, residual neural gate, feature construction, online training, gate ablations and hyperparameter tuning.
-- **Kurt Ma:** RLS baseline, integrated evaluation, sensitivity experiments, non-AR experts and visualization.
-- **Jenny Chan:** Data pipelines, scalar and multichannel AR experts, Levinson–Durbin recursion, FPE baseline and expert diagnostics.
+| Contributor | Contributions |
+|---|---|
+| Tasnuba Islam | Fixed-share backbone, residual neural gating, feature construction, online optimization, gate ablations, and hyperparameter tuning |
+| Kurt Ma | RLS baseline, integrated evaluation, sensitivity analysis, non-AR expert experiments, and visualization |
+| Jenny Chan | Data generation and preprocessing, scalar and multichannel AR experts, Levinson–Durbin recursion, FPE baseline, and expert diagnostics |
 
 ## Repository Structure
 
 ```text
 data/           # Data generation and preprocessing
-experts/        # AR experts and FPE baseline
+experts/        # Autoregressive experts and FPE baseline
 gates/          # Mathematical and neural gating methods
-experiments/    # Experiment and evaluation scripts
-outputs/        # Cached forecasts and predictions
+experiments/    # Experimental and evaluation scripts
+outputs/        # Forecast and prediction archives
 results/        # Experimental results and figures
 tests/          # Unit tests
 requirements.txt
@@ -39,54 +42,42 @@ cd online-ar-mixture
 python3 -m venv .venv
 source .venv/bin/activate
 
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-All experiments can be executed on CPU. Run the following reproduction commands from the repository root.
+All reproduction commands should be executed from the repository root.
 
-## 1. Data Generation and Autoregressive Experts
+## 1. Data and Autoregressive Experts
 
-### 1.1 Synthetic Data Generation
+### 1.1 Datasets
+
+The synthetic benchmark consists of seven stationary, regime-switching, and drifting settings.
+
+- Development seeds: 685, 686, 687
+- Fresh confirmation seeds: 688, 689, 690
+
+Generate the synthetic datasets:
 
 ```bash
 python -m experiments.generate_synthetic
 ```
 
-The synthetic experiments include seven stationary, switching and drifting settings.
-
-- Development seeds: 685, 686, 687.
-- Fresh confirmation seeds: 688, 689, 690.
-
-Generated datasets are stored in:
-
-```text
-data/generated/
-```
-
-### 1.2 Real-Data Preprocessing
-
-Real datasets:
+The real-world experiments use:
 
 - [ETTh1](https://github.com/zhouhaoyi/ETDataset)
 - [Sunspots](https://www.sidc.be/SILSO/datafiles)
 
-Download or verify the cached datasets:
+Download the real datasets:
 
 ```bash
 python -m data.real --download
 ```
 
-<!-- Jenny: Add dataset specifications, preprocessing and data provenance here. -->
+### 1.2 Autoregressive Experts and FPE
 
-### 1.3 Scalar and Multichannel AR Experts
+<!-- Jenny: Add AR expert and FPE implementation details here. -->
 
-<!-- Jenny: Add expert implementation details and usage instructions here. -->
-
-### 1.4 FPE Baseline
-
-<!-- Jenny: Add FPE implementation and configuration details here. -->
-
-### 1.5 Generate Expert Forecasts
+### 1.3 Expert Forecast Generation
 
 ```bash
 python -m experiments.experts_fpe synthetic --variants
@@ -95,47 +86,39 @@ python -m experiments.experts_fpe aggregate
 python -m experiments.experts_fpe plots
 ```
 
-Expert forecasts are saved in:
+Forecast archives are stored in `outputs/experts_fpe/`.
 
-```text
-outputs/experts_fpe/
-```
+### 1.4 Expert Verification and Diagnostics
 
-All gating methods use shared expert forecasts for consistent comparison. If using the provided forecast archives, regeneration is not required.
-
-### 1.6 Expert Diagnostics and Results
-
-<!-- Jenny: Add expert verification, sensitivity experiments, diagnostic commands and result locations here. -->
+<!-- Jenny: Add verification procedures, diagnostic commands, and result locations here. -->
 
 ## 2. Mathematical and Neural Gating
 
-### 2.1 Gate Implementation
+### 2.1 Implementation
 
-The gating framework combines a mathematical fixed-share backbone with a residual MLP that learns corrections to the expert mixture weights.
+The proposed gate learns a residual correction to the fixed-share backbone logits using historical expert prediction errors. All methods follow a causal predict-then-update protocol.
 
-All gates follow a causal predict-then-update protocol. Historical features are constructed before observing the current target, and neural parameters are updated online after the target becomes available.
-
-| File | Description |
+| Module | Description |
 |---|---|
-| `gates/backbone.py` | Fixed-share backbone and Hedge |
-| `gates/features.py` | Historical error features |
-| `gates/residual_mlp.py` | Residual neural network |
-| `gates/online_gate.py` | Online prediction and training |
-| `gates/warmup.py` | Causal warm-up initialization |
-| `gates/evaluation.py` | Gate evaluation using cached forecasts |
-| `gates/ablation_features.py` | Alternative feature configurations |
-| `gates/ablation_gate.py` | Configurable gate architectures |
+| `gates/backbone.py` | Fixed-share and Hedge updates |
+| `gates/features.py` | Historical error feature construction |
+| `gates/residual_mlp.py` | Residual MLP |
+| `gates/online_gate.py` | Online prediction and optimization |
+| `gates/warmup.py` | Warm-up initialization |
+| `gates/evaluation.py` | Evaluation using cached expert forecasts |
+| `gates/ablation_features.py` | Feature ablations |
+| `gates/ablation_gate.py` | Gate architecture ablations |
 | `gates/learnable_backbone.py` | Learnable backbone parameters |
-| `gates/plain_mlp.py` | Plain neural gate |
-| `gates/sparse_gate.py` | Sparse residual gate |
+| `gates/plain_mlp.py` | Neural gate without the backbone |
+| `gates/sparse_gate.py` | Sparse residual gating |
 
-### 2.2 Default Gate Configuration
+### 2.2 Default Configuration
 
 | Parameter | Value |
 |---|---:|
-| Number of experts | 8 |
-| Error-history length | 5 |
-| Warm-up observations | 40 |
+| Number of experts (L) | 8 |
+| Error-history length (K) | 5 |
+| Warm-up length | 40 |
 | Input dimension | 64 |
 | Hidden dimension | 64 |
 | EWMA decay rates | 0.90, 0.99 |
@@ -145,28 +128,25 @@ All gates follow a causal predict-then-update protocol. Historical features are 
 | Weight decay | 0.1 |
 | Optimizer | AdamW |
 | Forgetting factor | 0.99 |
-| Default seed | 685 |
 
-The default gate uses historical centered log-errors, exponentially weighted error statistics and mathematical backbone logits.
+The default feature representation includes historical centered log-errors, exponentially weighted error statistics, and centered backbone logits.
 
-The residual MLP uses ReLU activation and a zero-initialized output layer. Setting `train_residual=False` disables neural updates and reproduces the mathematical backbone within numerical tolerance.
+The residual MLP uses ReLU activation and a zero-initialized output layer. Setting `train_residual=False` recovers the fixed-share backbone within numerical tolerance.
 
-These defaults are used for the gate ablations. Final evaluation uses the selected hyperparameter configurations.
+These configurations are used for the default-setting ablations. Tuned evaluation configurations are stored separately.
 
-### 2.3 Standalone Examples
-
-Run the mathematical backbone and residual gate demonstrations:
+### 2.3 Implementation Examples
 
 ```bash
 python -m experiments.backbone_example
 python -m experiments.residual_gate_example
 ```
 
-These examples demonstrate expert weighting, online updates and frozen-residual equivalence.
+These scripts demonstrate the backbone updates and residual gate optimization.
 
-### 2.4 Gate Architecture and Feature Ablations
+### 2.4 Gate Ablations
 
-Run the complete ablation experiment:
+Run the complete ablation study:
 
 ```bash
 python -m experiments.gate_ablations --all
@@ -178,47 +158,34 @@ For a shorter verification run:
 python -m experiments.gate_ablations --max-steps 200
 ```
 
-The complete experiment evaluates 17 configurations across 21 synthetic streams, producing 357 model runs.
+The full study evaluates 17 configurations across 21 synthetic streams.
 
-Architecture comparisons:
+Architecture comparisons include Hedge, fixed-share, residual MLP, learnable backbone, plain MLP, and top-3 sparse residual gating.
 
-| Architecture | Description |
-|---|---|
-| Hedge | Exponential weighting without fixed sharing |
-| Fixed-share | Mathematical backbone |
-| Learnable backbone | Online learning of eta and alpha |
-| Residual MLP | Neural correction to backbone logits |
-| Plain MLP | Neural gating without backbone information |
-| Sparse residual | Top-3 residual gating |
+Feature configurations:
 
-Feature comparisons:
-
-| Feature Mode | Description |
+| Configuration | Features |
 |---|---|
 | `last_error` | Most recent centered log-errors |
-| `window` | Previous K centered log-error vectors |
-| `window_ewma` | Historical error window and EWMA statistics |
-| `recent_x` | Window, EWMA and recent observations |
-| `logdet_sigma` | Window, EWMA and expert covariance features |
+| `window` | Historical log-error window |
+| `window_ewma` | Historical window and EWMA statistics |
+| `recent_x` | Window, EWMA, and recent observations |
+| `logdet_sigma` | Window, EWMA, and covariance features |
 
-All residual feature configurations retain the mathematical backbone logits.
+All residual feature configurations retain the backbone logits.
 
-Optimizer ablations:
+Optimizer ablations vary the learning rate and weight decay separately:
 
-- Learning rates: 0.0001, 0.0003, 0.001.
-- Weight decay: 0, 0.01, 0.1, 0.3.
-
-Learning rate and weight decay are varied separately in the default-setting ablations.
+- Learning rate: 0.0001, 0.0003, 0.001
+- Weight decay: 0, 0.01, 0.1, 0.3
 
 Results:
 
-- [Individual ablation results](results/gates/ablation_results.csv)
-- [Ablation summary](results/gates/ablation_summary.csv)
-- [Results by setting](results/gates/ablation_by_setting.csv)
+- [Per-run results](results/gates/ablation_results.csv)
+- [Aggregate results](results/gates/ablation_summary.csv)
+- [Results by synthetic setting](results/gates/ablation_by_setting.csv)
 
-### 2.5 Hyperparameter Tuning
-
-Run synthetic and real-data hyperparameter tuning:
+### 2.5 Hyperparameter Selection
 
 ```bash
 python -m experiments.tune_gates --mode synthetic
@@ -227,38 +194,36 @@ python -m experiments.tune_gates --mode real
 
 Search space:
 
-| Parameter | Candidates |
+| Parameter | Candidate Values |
 |---|---|
-| Backbone learning rate | 0.01, 0.05, 0.1, 0.3, 1.0 |
-| Sharing coefficient | 0, 0.001, 0.005, 0.01, 0.05 |
+| Backbone learning rate (eta) | 0.01, 0.05, 0.1, 0.3, 1.0 |
+| Sharing coefficient (alpha) | 0, 0.001, 0.005, 0.01, 0.05 |
 | Residual learning rate | 0.0001, 0.0003, 0.001 |
 | Weight decay | 0, 0.01, 0.1, 0.3 |
 
-Hedge and fixed-share parameters are selected separately from 25 backbone configurations. The residual optimizer is subsequently selected from 12 learning-rate and weight-decay combinations using the selected fixed-share backbone.
+Hedge and fixed-share configurations are selected separately from the backbone grid. The residual optimizer is subsequently tuned using the selected fixed-share configuration.
 
-Synthetic tuning uses seed 685 for each of the seven settings at forgetting factor 0.99. Real-data tuning uses only the first 20% of each chronological trajectory.
+Synthetic tuning uses seed 685 for each setting with a forgetting factor of 0.99. Real-data tuning is restricted to the first 20% of each chronological trajectory.
 
-The selected configurations are saved in:
+Selected configurations:
 
 - [Synthetic hyperparameters](results/gates/selected_synthetic_hyperparameters.json)
 - [Real-data hyperparameters](results/gates/selected_real_hyperparameters.json)
 
-These files can be reused to reproduce the evaluation without repeating the hyperparameter search.
+The saved configurations can be reused without repeating the hyperparameter search.
 
-### 2.6 Synthetic Gate Evaluation
-
-Run the original locked synthetic evaluation:
+### 2.6 Synthetic Evaluation
 
 ```bash
 python -m experiments.evaluate_tuned_gates --mode synthetic
 ```
 
-This evaluates uniform, Hedge, fixed-share and residual gating using the selected hyperparameters across seven synthetic settings and three development seeds.
+The original tuned evaluation compares uniform weighting, Hedge, fixed-share, and residual gating across seven synthetic settings using seeds 685–687 and a forgetting factor of 0.99.
 
 Results:
 
-- [Individual synthetic results](results/gates/tuned_synthetic_results.csv)
-- [Synthetic summary](results/gates/tuned_synthetic_summary.csv)
+- [Per-run results](results/gates/tuned_synthetic_results.csv)
+- [Aggregate results](results/gates/tuned_synthetic_summary.csv)
 
 Prediction archives:
 
@@ -266,123 +231,78 @@ Prediction archives:
 outputs/tuned_gates/synthetic/<setting>/seed_<seed>/predictions.npz
 ```
 
-The original synthetic evaluation uses forgetting factor 0.99 and seeds 685–687.
-
-For forgetting-factor selection and fresh synthetic confirmation using seeds 688–690, see Section 3 and the [integrated evaluation README](results/evaluation/README.md).
+For forgetting-factor selection and independent synthetic confirmation using fresh seeds, refer to the integrated evaluation documentation.
 
 ### 2.7 Real-Data Development Evaluation
-
-Run the development-only evaluation:
 
 ```bash
 python -m experiments.evaluate_tuned_gates --mode real --development-only
 ```
 
-For a shorter verification run:
+Development-only verification:
 
 ```bash
-python -m experiments.evaluate_tuned_gates \
-    --mode real \
-    --development-only \
-    --max-steps 100
+python -m experiments.evaluate_tuned_gates --mode real --development-only --max-steps 100
 ```
-
-The development-only mode restricts processing to the development prefix.
 
 | Dataset | Development Split Index | Forgetting Factor |
 |---|---:|---:|
 | ETTh1 | 3484 | 0.98 |
 | Sunspots | 666 | 0.995 |
 
-Both datasets use initialization seeds 685, 686 and 687.
+The development evaluation uses initialization seeds 685, 686, and 687.
 
-Development prediction archives are stored in:
+Outputs are stored in:
 
 ```text
 outputs/tuned_gates/real_development/
 ```
 
-These outputs are development diagnostics and are not the final held-out results.
+These runs are restricted to the development prefix and are not used as final held-out results.
 
-The final joint real-data evaluation is documented in Section 3.
+### 2.8 Saved Predictions
 
-### 2.8 Gate Results and Prediction Archives
+The prediction archives contain standardized and raw predictions, mixture weights, prediction losses, target indices, observation masks, scoring masks, and normalization statistics.
 
-Gate experiment results are stored in:
-
-```text
-results/gates/
-├── ablation_results.csv
-├── ablation_summary.csv
-├── ablation_by_setting.csv
-├── selected_synthetic_hyperparameters.json
-├── selected_real_hyperparameters.json
-├── tuned_synthetic_results.csv
-└── tuned_synthetic_summary.csv
-```
-
-Prediction archives contain:
-
-- Standardized and raw predictions.
-- Expert mixture weights.
-- Per-target prediction losses.
-- Original chronological target indices.
-- Observation and scoring masks.
-- Frozen normalization statistics.
-
-The scoring mask must be applied when computing evaluation metrics from the saved predictions.
+Evaluation metrics should be computed using the stored scoring masks.
 
 ## 3. Integrated Evaluation
 
-Detailed evaluation documentation is available in the [integrated evaluation README](results/evaluation/README.md).
+See the [evaluation documentation](results/evaluation/README.md) for detailed reproduction instructions.
 
-### 3.1 RLS Baseline
+### 3.1 RLS Baseline and Evaluation Protocol
 
-<!-- Kurt: Add RLS implementation, configuration and reproduction instructions here. -->
+<!-- Kurt: Add RLS implementation and evaluation protocol here. -->
 
-### 3.2 Evaluation Metrics and Baseline Comparisons
+### 3.2 Final Real-Data Evaluation
 
-<!-- Kurt: Add evaluation metrics, hindsight comparators and comparison protocols here. -->
+The final joint evaluation is implemented in `experiments/evaluation/joint_real.py`.
 
-### 3.3 Final Joint Real-Data Evaluation
-
-The final three-seed real-data evaluation is implemented in:
-
-```text
-experiments/evaluation/joint_real.py
-```
-
-Final results and prediction archives:
+Results and prediction archives are stored in:
 
 ```text
 results/evaluation/joint-real/
 ```
 
-<!-- Kurt: Add the final joint evaluation commands and chronological evaluation protocol here. -->
+<!-- Kurt: Add final joint evaluation commands here. -->
 
-### 3.4 Forgetting-Factor Selection and Fresh Synthetic Confirmation
+### 3.3 Forgetting-Factor Selection and Synthetic Confirmation
 
-The fresh synthetic confirmation uses seeds 688–690, with forgetting factors selected using development seeds 685–687.
+Forgetting factors are selected using development seeds 685–687 and evaluated on fresh seeds 688–690.
 
-Results:
+Results are stored in:
 
 ```text
 results/evaluation/synthetic-lambda/
 ```
 
-<!-- Kurt: Add forgetting-factor selection and fresh confirmation reproduction commands here. -->
+<!-- Kurt: Add reproduction commands here. -->
 
-### 3.5 Sensitivity Experiments
+### 3.4 Sensitivity Analysis and Non-AR Experts
 
-<!-- Kurt: Add expert-count, forgetting-factor and history-length sensitivity experiments here. -->
+<!-- Kurt: Add sensitivity and non-AR expert experiments here. -->
 
-### 3.6 Non-AR Expert Experiments
-
-<!-- Kurt: Add non-AR expert implementation and reproduction instructions here. -->
-
-### 3.7 Reproducing Tables and Figures
-
-Regenerate the main evaluation tables and overview figures from archived predictions:
+### 3.5 Reproducing Tables and Figures
 
 ```bash
 OUT="$(mktemp -d)"
@@ -394,21 +314,21 @@ python -m experiments.evaluation.score --repo . --output "$OUT"
 python -m experiments.evaluation.overview "$OUT"
 ```
 
-<!-- Kurt: Add remaining visualization, diagnostic and evaluation commands here. -->
+<!-- Kurt: Add remaining evaluation and visualization commands here. -->
 
-## 4. Results and Output Locations
+## 4. Experimental Outputs
 
-| Location | Contents |
+| Directory | Contents |
 |---|---|
-| `data/generated/` | Generated synthetic datasets |
+| `data/generated/` | Synthetic datasets |
 | `outputs/experts_fpe/` | Expert forecasts and FPE predictions |
-| `outputs/tuned_gates/` | Gate predictions, weights and losses |
-| `results/gates/` | Gate ablations, tuning and synthetic evaluation |
-| `results/evaluation/` | Integrated comparison metrics and figures |
+| `outputs/tuned_gates/` | Gate prediction archives |
+| `results/gates/` | Ablations, hyperparameter configurations, and gate evaluation |
+| `results/evaluation/` | Integrated evaluation results and figures |
 | `results/evaluation/joint-real/` | Final real-data evaluation |
-| `results/evaluation/synthetic-lambda/` | Forgetting-factor selection and fresh confirmation |
+| `results/evaluation/synthetic-lambda/` | Forgetting-factor selection and fresh synthetic confirmation |
 
-## 5. Unit Tests
+## 5. Tests
 
 Run the complete test suite:
 
@@ -416,7 +336,7 @@ Run the complete test suite:
 python -m unittest discover -s tests -v
 ```
 
-Run individual gate test suites:
+Gate-specific tests:
 
 ```bash
 python -m unittest discover -s tests -p "test_backbone.py" -v
