@@ -45,13 +45,27 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-All reproduction commands should be executed from the repository root.
+All reproduction commands should be executed from the repository root. To reproduce the report tables and figures from archived forecasts, start with [Section 3.5](#35-reproducing-tables-and-figures).
 
 ## 1. Data and Autoregressive Experts
 
 ### 1.1 Datasets
 
-The synthetic benchmark consists of seven stationary, regime-switching, and drifting settings.
+Each synthetic stream contains 10,000 retained observations.
+The seven benchmark settings are:
+
+| Setting | Channels | Generating process |
+|---|---:|---|
+| Stationary | 1 and 3 | Fixed AR(4) |
+| Switching, T = 500 | 1 and 3 | Orders cycle through 2, 6, 3, 8 |
+| Switching, T = 2000 | 1 and 3 | Orders cycle through 2, 6, 3, 8 |
+| Drifting | 1 | AR(1) coefficient drifts from 0.9 to -0.9, then jumps to 0.8 |
+
+Stationary and switching regimes discard a 200-step burn-in.
+Switching coefficients are redrawn at each regime boundary and
+stabilized to companion-matrix spectral radius at most 0.9.
+The drifting series uses one initial burn-in and continues through
+the jump.
 
 - Development seeds: 685, 686, 687
 - Fresh confirmation seeds: 688, 689, 690
@@ -67,17 +81,58 @@ The real-world experiments use:
 - [ETTh1](https://github.com/zhouhaoyi/ETDataset)
 - [Sunspots](https://www.sidc.be/SILSO/datafiles)
 
+ETTh1 uses all seven numeric channels. Sunspots uses the fourth column of the monthly SILSO file, with −1 treated as missing. Missing history is filled using past observations, and incomplete targets are excluded from scoring. Reproduction uses the archived data caches and recorded hashes.
+
 Download the real datasets:
 
 ```bash
 python -m data.real --download
 ```
 
+
 ### 1.2 Autoregressive Experts and FPE
 
-<!-- Jenny: Add AR expert and FPE implementation details here. -->
+The expert bank contains AR models of orders p = 1, ..., L, with L = 8
+by default. Scalar experts use Levinson–Durbin recursion; multichannel
+experts use the Whittle multichannel recursion, with full coefficient
+matrices that model cross-channel dependence. One order recursion
+produces coefficients and prediction-error covariances for all valid
+orders.
 
-### 1.3 Expert Forecast Generation
+| Module | Purpose |
+|---|---|
+| `experts/scalar.py` | Scalar Levinson–Durbin and independent direct Yule–Walker solve |
+| `experts/multichannel.py` | Multichannel recursion and independent block Yule–Walker solve |
+| `experts/online.py` | Warm-up, standardization, covariance updates, forecasts, and fit diagnostics |
+| `experts/fpe.py` | Online FPE order selection |
+
+The experts maintain exponentially weighted lag-covariance estimates,
+with forgetting factor lambda = 0.99 in the original synthetic runs.
+Each channel's mean and standard deviation are estimated from the first
+5L observations and remain fixed afterward.
+
+Trace-scaled diagonal regularization is applied to the lag-zero
+covariance when fitting. Stability checks require positive-definite
+forward and backward error covariances and normalized reflection
+singular values below one. If order p fails, that order and all higher
+orders retain their previous fits and are marked stale.
+
+FPE selects one expert using the pre-target prediction-error covariances:
+
+FPE(p) = det(Sigma_p) * ((N_eff + p*n + 1) /
+                       (N_eff - p*n - 1))**n,
+
+where n is the channel count and N_eff = 1/(1-lambda).
+Scores are evaluated in log space. Stale or invalid fits and orders
+with nonpositive denominators are excluded. If no order is eligible,
+FPE retains its previous selection, initially order 1.
+
+Every forecast and FPE selection is computed before revealing its
+target. The expert bank updates only after the target arrives.
+
+### 1.3 Expert and FPE Forecast Generation
+
+These commands run the expert/FPE pipeline. For the final integrated comparisons used in the report, follow [Section 3.5](#35-reproducing-tables-and-figures).
 
 ```bash
 python -m experiments.experts_fpe synthetic --variants
@@ -90,7 +145,38 @@ Forecast archives are stored in `outputs/experts_fpe/`.
 
 ### 1.4 Expert Verification and Diagnostics
 
-<!-- Jenny: Add verification procedures, diagnostic commands, and result locations here. -->
+The expert tests compare recursive coefficient and error-covariance
+estimates against independent direct solutions of the scalar or
+block-Toeplitz Yule–Walker equations.
+
+Run the expert and data checks:
+
+```bash
+python -m unittest discover -s tests -p "test_pipeline.py" -v
+python -m unittest discover -s tests -p "test_multichannel.py" -v
+python -m unittest discover -s tests -p "test_synthetic.py" -v
+python -m unittest discover -s tests -p "test_fpe_real.py" -v
+python -m unittest discover -s tests -p "test_experiments.py" -v
+```
+
+These checks cover scalar and multichannel direct-solve agreement,
+population AR(4) covariance plateaus, stability guards, retention of
+previous fits, FPE eligibility and fallback, synthetic generation,
+causal normalization, forecast timing, and scoring-mask alignment.
+
+The expert/FPE runner also compares fresh recursive fits against direct
+solves and records fit diagnostics. After running Section 1.3, inspect:
+
+- `outputs/experts_fpe/verification.json`: aggregate numerical checks.
+- `outputs/experts_fpe/aggregate.json`: aggregated experiment summaries.
+- `outputs/experts_fpe/comparisons.pdf`: expert/FPE comparison figures.
+- Each run's `summary.json` and `forecasts.npz`: predictions, FPE
+  selections, covariance estimates, scoring masks, and stale-fit diagnostics.
+
+Stationary diagnostics include coefficient trajectories, coefficient
+errors, and prediction-error covariance versus order. Population tests
+check the theoretical plateau above the true order; finite-sample
+online estimates fluctuate under exponential forgetting.
 
 ## 2. Mathematical and Neural Gating
 
@@ -327,10 +413,10 @@ python -m experiments.evaluation.run_non_ar --repo . --synthetic-gates outputs/t
 
 - **Sensitivity.** Vary one of $L\in\{4,8,12\}$, $\lambda\in\{0.98,0.99,0.995\}$ or $K\in\{3,5,10\}$ at a time from $(8,0.99,5)$, using the locked gate optimizer and sharing settings. Each expert bank has its own $5L$ warm-up. The comparison uses the same 9,940 targets (indices 60–9,999, zero-based) and reports raw vector MSE plus MSE with a common 40-observation scale. See [the sensitivity summary](results/evaluation/sensitivity/sensitivity_summary.csv).
 - **Non-AR expert.** Add a ninth forecast from exponential smoothing with factor 0.2 to the eight AR experts. Compare fixed-share and the residual gate at $\lambda=0.99$ and $K=5$ on the same 9,960 targets as the original runs. The output records each method's paired MSE change and the average weight on the smoothing forecast. See [the non-AR summary](results/evaluation/non-ar/non_ar_summary.csv).
-
+  
 ### 3.5 Reproducing Tables and Figures
 
-From the repository root after [installation](#installation), run the following commands. The scorer uses the saved synthetic forecasts and the archived joint real-data run. These commands write to a temporary directory without fitting models or repeating the real-data holdout pass.
+After [installation](#installation), run the commands below from the repository root. They rebuild the main comparison tables, loss figures, and gate-tracking diagnostics using saved synthetic forecasts and the archived joint real-data run. Outputs are written to a new temporary directory; these commands do not fit models or repeat the real-data holdout pass.
 
 ```bash
 OUT="$(mktemp -d)"
@@ -344,11 +430,45 @@ python -m experiments.evaluation.plot_real_forecasts "$OUT"
 printf 'Evaluation outputs: %s\n' "$OUT"
 ```
 
-- **Synthetic and real results tables.** `group_metrics.csv` contains the means, sample SDs and the three cumulative regrets. Use the `synthetic` rows for Section 5.2 and the detailed synthetic table, and the `real` rows for Section 5.3. `fixed_share` is Algorithm 1 and `best_fixed` is Best AR. Round directly from the CSV at the final display precision. `run_metrics.csv` has 243 rows (27 dataset/seed runs × 9 methods) and `group_metrics.csv` has 81 rows (9 settings × 9 methods). See [archived per-run results](results/evaluation/run_metrics.csv) and [archived group results](results/evaluation/group_metrics.csv).
-- **Real-data loss figure.** `real-forecast-loss.pdf` plots decayed loss for selected methods and the cumulative loss difference between fixed-share and the residual gate. Its shaded range spans the three initializations. The all-method mean loss figures are under `per_run/real/<dataset>/mean-losses.png`.
-- **Switching, drift and overview.** `gate-diagnostics/post_switch_tracking.csv` gives per-switch recovery outcomes. Recovery begins with the first of 20 consecutive targets where the generating order has the largest weight before the next switch or the end of the stream. The same folder has the weight trajectories and `drifting-ar1.png`. `gate-comparison.png` summarizes the mean residual impact relative to fixed-share across settings.
+#### Main Tables and Figures
 
-Compare the CSVs to the archived copies in `results/evaluation/`. `verification.csv` records differences against the reference tables and runner exports. A different CPU or numerical library build can introduce small floating-point differences when fitting models. The scorer also supports `--mode synthetic` and `--mode real` for rebuilding only one set of tables.
+Paths below are relative to the printed output directory.
+
+| Report output | Generated file |
+|---|---|
+| Synthetic results in Section 5.2 and the detailed synthetic table | `group_metrics.csv`, using rows where `mode` is `synthetic` |
+| Real-data results in Section 5.3 | `group_metrics.csv`, using rows where `mode` is `real` |
+| Individual dataset/seed results | `run_metrics.csv` |
+| Real-data decayed loss and cumulative loss-difference figure | `real-forecast-loss.pdf` |
+| Mean real-data loss curves for all methods | `per_run/real/<dataset>/mean-losses.png` |
+| Switching weight trajectories | `gate-diagnostics/switching/` |
+| Per-switch recovery measurements | `gate-diagnostics/post_switch_tracking.csv` |
+| Drifting AR(1) coefficient tracking | `gate-diagnostics/drifting-ar1.png` |
+| Residual gate versus fixed-share overview | `gate-comparison.png` |
+
+`group_metrics.csv` contains means, sample standard deviations, and cumulative regrets relative to the best fixed expert, segment oracle, and per-step oracle. The method labels `fixed_share` and `best_fixed` correspond to Algorithm 1 and Best AR, respectively. Round directly from the CSV at the final display precision.
+
+The complete main comparison contains 243 per-run rows (27 dataset/seed runs × 9 methods) and 81 aggregate rows (9 settings × 9 methods).
+
+The real-data loss figure shows decayed loss for selected methods and the cumulative loss difference between fixed-share and the residual gate. Its shaded range spans the three initializations. Switch recovery is measured from the switch to the start of the first 20 consecutive targets on which the generating order has the largest weight, provided the streak occurs before the next switch or the end of the stream.
+
+#### Additional Experiments
+
+The main commands above do not regenerate every separate experiment. Use the following sections for their reproduction commands and output locations:
+
+| Experiment | Instructions |
+|---|---|
+| Expert/FPE forecasts and diagnostics | Sections 1.3–1.4 |
+| Gate architecture, feature, and optimizer ablations | Section 2.4 |
+| Forgetting-factor selection and fresh synthetic confirmation | Section 3.3 |
+| Expert-count, forgetting-factor, and history-length sensitivity | Section 3.4 |
+| Addition of a non-AR expert | Section 3.4 |
+
+#### Verification
+
+Compare the generated CSVs with the [archived per-run results](results/evaluation/run_metrics.csv) and [archived aggregate results](results/evaluation/group_metrics.csv). The generated `verification.csv` records differences against the reference tables and runner exports.
+
+The scorer also accepts `--mode synthetic` or `--mode real` to rebuild only one set of comparisons. Independent model reruns can produce small floating-point differences across CPU and numerical-library builds.
 
 ## 4. Experimental Outputs
 
