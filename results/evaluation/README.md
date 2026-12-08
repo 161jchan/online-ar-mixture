@@ -47,6 +47,12 @@ python -m experiments.evaluation.score --repo . --output "$OUT"
 python -m experiments.evaluation.overview "$OUT"
 python -m experiments.evaluation.gate_diagnostics --repo . --synthetic-gates outputs/tuned_gates/synthetic --output "$OUT/gate-diagnostics"
 python -m experiments.evaluation.drift_tracking --repo . --output "$OUT/gate-diagnostics"
+python -m experiments.evaluation.plot_real_forecasts "$OUT"
+```
+
+The combined real-data figure used in the report is written to `$OUT/real-forecast-loss.pdf`. The sensitivity and non-AR commands below run additional synthetic fits and write their outputs alongside the tables.
+
+```sh
 python -m experiments.evaluation.run_sensitivity --output "$OUT/sensitivity"
 python -m experiments.evaluation.run_non_ar --repo . --synthetic-gates outputs/tuned_gates/synthetic --output "$OUT/non-ar"
 python -m unittest discover -s tests -q
